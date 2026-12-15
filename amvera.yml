@@ -8,6 +8,6 @@ build:
   requirementsPath: requirements.txt
 
 run:
-  command: python manage.py collectstatic --noinput && python manage.py migrate && gunicorn config.wsgi:application --bind 0.0.0.0:80 --workers 1 --threads 4
+  command: python entrypoint.py
   persistenceMount: /data
   containerPort: 8000
