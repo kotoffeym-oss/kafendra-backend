@@ -153,6 +153,7 @@ activemq-data/
 .env
 .envrc
 .venv
+.venv/
 env/
 venv/
 ENV/
@@ -228,3 +229,4 @@ staticfiles/
 .idea/
 .vscode/
 .DS_Store
+*.pyc
