@@ -1,1 +1,145 @@
 # Create your tests here.
+from django.contrib.auth import get_user_model
+from rest_framework import status
+from rest_framework.test import APITestCase
+
+from .models import Teacher
+
+
+class TeacherAPITests(APITestCase):
+    def setUp(self):
+        self.ivanov = Teacher.objects.create(
+            full_name="Иванов Иван Иванович",
+            slug="ivanov-ivan",
+            position="Профессор",
+            academic_degree="д.т.н.",
+            email="ivanov@example.com",
+            bio="Биография Иванова",
+            interests="Нейросети, машинное обучение",
+            order=2,
+            is_active=True,
+        )
+        self.petrov = Teacher.objects.create(
+            full_name="Петров Пётр Петрович",
+            slug="petrov-petr",
+            position="Доцент",
+            academic_degree="к.т.н.",
+            email="petrov@example.com",
+            bio="Биография Петрова",
+            interests="Базы данных, SQL",
+            order=1,
+            is_active=True,
+        )
+        self.andreev = Teacher.objects.create(
+            full_name="Андреев Андрей Андреевич",
+            slug="andreev-andrey",
+            position="Старший преподаватель",
+            order=1,
+            is_active=True,
+        )
+        self.inactive = Teacher.objects.create(
+            full_name="Скрытый Преподаватель",
+            slug="hidden-teacher",
+            position="Ассистент",
+            order=0,
+            is_active=False,
+        )
+
+    def test_model_str(self):
+        self.assertEqual(str(self.ivanov), "Иванов Иван Иванович")
+
+    def test_list_returns_only_active_teachers_in_default_order(self):
+        response = self.client.get("/api/v1/department/teachers/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 3)
+
+        slugs = [item["slug"] for item in response.data["results"]]
+        self.assertEqual(
+            slugs,
+            [self.andreev.slug, self.petrov.slug, self.ivanov.slug],
+        )
+
+    def test_list_serializer_fields(self):
+        response = self.client.get("/api/v1/department/teachers/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        first = response.data["results"][0]
+        self.assertEqual(
+            set(first.keys()),
+            {
+                "id",
+                "full_name",
+                "slug",
+                "photo",
+                "position",
+                "academic_degree",
+                "interests",
+                "order",
+            },
+        )
+
+    def test_detail_returns_full_fields(self):
+        response = self.client.get(f"/api/v1/department/teachers/{self.ivanov.slug}/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            set(response.data.keys()),
+            {
+                "id",
+                "full_name",
+                "slug",
+                "photo",
+                "position",
+                "academic_degree",
+                "email",
+                "bio",
+                "interests",
+                "order",
+                "created_at",
+                "updated_at",
+            },
+        )
+        self.assertEqual(response.data["email"], "ivanov@example.com")
+        self.assertEqual(response.data["bio"], "Биография Иванова")
+
+    def test_inactive_teacher_detail_returns_404(self):
+        response = self.client.get(f"/api/v1/department/teachers/{self.inactive.slug}/")
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_search_by_full_name_and_interests(self):
+        by_name = self.client.get("/api/v1/department/teachers/", {"search": "Петров"})
+        self.assertEqual(by_name.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            [item["slug"] for item in by_name.data["results"]],
+            [self.petrov.slug],
+        )
+
+        by_interests = self.client.get("/api/v1/department/teachers/", {"search": "Нейросети"})
+        self.assertEqual(by_interests.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            [item["slug"] for item in by_interests.data["results"]],
+            [self.ivanov.slug],
+        )
+
+    def test_ordering_param(self):
+        response = self.client.get(
+            "/api/v1/department/teachers/",
+            {"ordering": "-order,-full_name"},
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        slugs = [item["slug"] for item in response.data["results"]]
+        self.assertEqual(
+            slugs,
+            [self.ivanov.slug, self.petrov.slug, self.andreev.slug],
+        )
+
+    def test_read_only_for_authenticated_user(self):
+        user = get_user_model().objects.create_user(
+            username="editor",
+            password="safe-password",
+        )
+        self.client.force_authenticate(user=user)
+        response = self.client.post(
+            "/api/v1/department/teachers/",
+            {"full_name": "Новый", "slug": "new", "position": "Доцент"},
+        )
+        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
