@@ -1,1 +1,209 @@
-# Create your tests here.
+import tempfile
+
+from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, override_settings
+from rest_framework.test import APIClient
+
+from .models import (
+    MAX_DOCUMENT_SIZE_BYTES,
+    AdmissionResource,
+    AdmissionSection,
+    Competence,
+    Discipline,
+    EducationalProgram,
+    StudentAnnouncement,
+    StudentDocument,
+    StudentResource,
+)
+
+
+class EducationApiTests(TestCase):
+    def setUp(self) -> None:
+        self.client = APIClient()
+        self.bachelor = EducationalProgram.objects.create(
+            title="Прикладная информатика",
+            slug="prikladnaya-informatika",
+            code="09.03.03",
+            degree=EducationalProgram.Degree.BACHELOR,
+            description="Разработка информационных систем",
+            career_prospects="Backend- и frontend-разработчик",
+            study_form="Очная",
+            duration="4 года",
+            is_active=True,
+        )
+        self.master = EducationalProgram.objects.create(
+            title="Магистр ПИ",
+            slug="magistr-pi",
+            code="09.04.03",
+            degree=EducationalProgram.Degree.MASTER,
+            study_form="Очная",
+            duration="2 года",
+            is_active=True,
+        )
+        self.inactive_program = EducationalProgram.objects.create(
+            title="Архивная программа",
+            slug="archive-program",
+            code="09.03.99",
+            degree=EducationalProgram.Degree.BACHELOR,
+            study_form="Очная",
+            duration="4 года",
+            is_active=False,
+        )
+        Discipline.objects.create(
+            program=self.bachelor,
+            title="Базы данных",
+            semester=4,
+            short_description="Проектирование и SQL",
+        )
+        Competence.objects.create(
+            program=self.bachelor,
+            code="ОПК-1",
+            description="Применение естественнонаучных и математических знаний",
+        )
+
+    def test_programs_list_filters_and_hides_inactive(self) -> None:
+        response = self.client.get("/api/v1/education/programs/")
+        self.assertEqual(response.status_code, 200)
+        slugs = [item["slug"] for item in response.data["results"]]
+        self.assertEqual(slugs, [self.bachelor.slug, self.master.slug])
+
+        filtered = self.client.get("/api/v1/education/programs/?degree=master")
+        self.assertEqual(filtered.status_code, 200)
+        self.assertEqual(filtered.data["count"], 1)
+        self.assertEqual(filtered.data["results"][0]["slug"], self.master.slug)
+
+        searched = self.client.get("/api/v1/education/programs/?search=информационных")
+        self.assertEqual(searched.status_code, 200)
+        self.assertEqual(searched.data["count"], 1)
+        self.assertEqual(searched.data["results"][0]["slug"], self.bachelor.slug)
+
+    def test_program_detail_includes_nested_data(self) -> None:
+        response = self.client.get(f"/api/v1/education/programs/{self.bachelor.slug}/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["degree_display"], "Бакалавриат")
+        self.assertEqual(len(response.data["disciplines"]), 1)
+        self.assertEqual(response.data["disciplines"][0]["title"], "Базы данных")
+        self.assertEqual(len(response.data["competences"]), 1)
+        self.assertEqual(response.data["competences"][0]["code"], "ОПК-1")
+
+        inactive_response = self.client.get(
+            f"/api/v1/education/programs/{self.inactive_program.slug}/"
+        )
+        self.assertEqual(inactive_response.status_code, 404)
+
+    def test_programs_endpoint_is_read_only(self) -> None:
+        response = self.client.post("/api/v1/education/programs/", {"title": "Test"})
+        self.assertIn(response.status_code, (401, 403))
+
+    def test_admission_returns_active_sections_and_resources_ordered(self) -> None:
+        AdmissionSection.objects.create(title="Второй блок", content="Текст 2", order=2)
+        AdmissionSection.objects.create(title="Первый блок", content="Текст 1", order=1)
+        AdmissionSection.objects.create(
+            title="Скрытый блок", content="Текст", order=0, is_active=False
+        )
+        AdmissionResource.objects.create(
+            title="Приёмная комиссия", url="https://example.com/pk", order=1
+        )
+        AdmissionResource.objects.create(
+            title="Скрытая ссылка",
+            url="https://example.com/hidden",
+            order=0,
+            is_active=False,
+        )
+
+        response = self.client.get("/api/v1/education/admission/")
+        self.assertEqual(response.status_code, 200)
+        section_titles = [item["title"] for item in response.data["sections"]]
+        resource_titles = [item["title"] for item in response.data["resources"]]
+        self.assertEqual(section_titles, ["Первый блок", "Второй блок"])
+        self.assertEqual(resource_titles, ["Приёмная комиссия"])
+
+    def test_documents_api_and_file_validation(self) -> None:
+        with tempfile.TemporaryDirectory() as media_dir:
+            with override_settings(MEDIA_ROOT=media_dir):
+                valid_file = SimpleUploadedFile(
+                    "schedule.pdf",
+                    b"%PDF-1.4 test content",
+                    content_type="application/pdf",
+                )
+                doc = StudentDocument(
+                    title="Расписание 1 курс",
+                    category=StudentDocument.Category.SCHEDULE,
+                    file=valid_file,
+                )
+                doc.full_clean()
+                doc.save()
+
+                response = self.client.get("/api/v1/education/documents/?category=schedule")
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.data["count"], 1)
+                self.assertEqual(response.data["results"][0]["category_display"], "Расписание")
+                self.assertTrue(response.data["results"][0]["file"].endswith(".pdf"))
+
+                bad_ext_doc = StudentDocument(
+                    title="Запрещённый файл",
+                    category=StudentDocument.Category.OTHER,
+                    file=SimpleUploadedFile("notes.txt", b"text", content_type="text/plain"),
+                )
+                with self.assertRaises(ValidationError):
+                    bad_ext_doc.full_clean()
+
+                oversized_doc = StudentDocument(
+                    title="Слишком большой файл",
+                    category=StudentDocument.Category.OTHER,
+                    file=SimpleUploadedFile(
+                        "big.pdf",
+                        b"0" * (MAX_DOCUMENT_SIZE_BYTES + 1),
+                        content_type="application/pdf",
+                    ),
+                )
+                with self.assertRaises(ValidationError):
+                    oversized_doc.full_clean()
+
+    def test_announcements_ordering_visibility_and_filter(self) -> None:
+        regular = StudentAnnouncement.objects.create(
+            title="Обычное объявление", content="Текст", is_pinned=False, is_active=True
+        )
+        pinned = StudentAnnouncement.objects.create(
+            title="Важное закреплённое", content="Текст", is_pinned=True, is_active=True
+        )
+        inactive = StudentAnnouncement.objects.create(
+            title="Скрытое", content="Текст", is_pinned=True, is_active=False
+        )
+
+        response = self.client.get("/api/v1/education/announcements/")
+        self.assertEqual(response.status_code, 200)
+        ids = [item["id"] for item in response.data["results"]]
+        self.assertEqual(ids, [pinned.id, regular.id])
+
+        pinned_response = self.client.get("/api/v1/education/announcements/?is_pinned=true")
+        self.assertEqual(pinned_response.data["count"], 1)
+        self.assertEqual(pinned_response.data["results"][0]["id"], pinned.id)
+
+        inactive_detail = self.client.get(f"/api/v1/education/announcements/{inactive.id}/")
+        self.assertEqual(inactive_detail.status_code, 404)
+
+    def test_resources_filter_and_search(self) -> None:
+        StudentResource.objects.create(
+            title="СДО ВолГТУ",
+            description="Электронные курсы",
+            url="https://example.com/lms",
+            category=StudentResource.Category.LMS,
+        )
+        StudentResource.objects.create(
+            title="Электронная библиотека",
+            description="Учебники и статьи",
+            url="https://example.com/lib",
+            category=StudentResource.Category.LIBRARY,
+        )
+
+        by_category = self.client.get("/api/v1/education/resources/?category=lms")
+        self.assertEqual(by_category.status_code, 200)
+        self.assertEqual(by_category.data["count"], 1)
+        self.assertEqual(by_category.data["results"][0]["title"], "СДО ВолГТУ")
+
+        by_search = self.client.get("/api/v1/education/resources/?search=статьи")
+        self.assertEqual(by_search.status_code, 200)
+        self.assertEqual(by_search.data["count"], 1)
+        self.assertEqual(by_search.data["results"][0]["title"], "Электронная библиотека")
