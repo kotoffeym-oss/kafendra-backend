@@ -3,6 +3,10 @@ import subprocess
 import sys
 
 
+def _is_truthy(value: str | None) -> bool:
+    return (value or "").strip().lower() in ("true", "1", "yes")
+
+
 def ensure_superuser() -> None:
     username = os.environ.get("DJANGO_SUPERUSER_USERNAME")
     email = os.environ.get("DJANGO_SUPERUSER_EMAIL", "")
@@ -32,6 +36,12 @@ def ensure_superuser() -> None:
 def main() -> None:
     subprocess.run([sys.executable, "manage.py", "collectstatic", "--noinput"], check=True)
     subprocess.run([sys.executable, "manage.py", "migrate", "--noinput"], check=True)
+    subprocess.run([sys.executable, "manage.py", "setup_roles"], check=True)
+
+    if _is_truthy(os.environ.get("RUN_SEED_DEMO")):
+        print("RUN_SEED_DEMO is enabled, running seed_demo...", flush=True)
+        subprocess.run([sys.executable, "manage.py", "seed_demo"], check=True)
+
     ensure_superuser()
 
     os.execv(
