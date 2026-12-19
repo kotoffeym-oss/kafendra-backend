@@ -6,7 +6,8 @@ from .models import Event, NewsCategory, NewsItem
 
 @admin.action(description="Опубликовать выбранные")
 def make_published(modeladmin, request, queryset):
-    queryset.update(status="published", published_at=timezone.now())
+    queryset.filter(published_at__isnull=True).update(published_at=timezone.now())
+    queryset.update(status="published")
 
 
 @admin.register(NewsCategory)
@@ -17,8 +18,8 @@ class NewsCategoryAdmin(admin.ModelAdmin):
 
 @admin.register(NewsItem)
 class NewsItemAdmin(admin.ModelAdmin):
-    list_display = ("title", "category", "status", "published_at", "is_featured", "is_demo")
-    list_filter = ("status", "category", "is_featured", "is_demo")
+    list_display = ("title", "category", "status", "published_at", "is_featured")
+    list_filter = ("status", "category", "is_featured")
     search_fields = ("title", "excerpt", "content")
     prepopulated_fields = {"slug": ("title",)}
     readonly_fields = ("preview_token", "created_at", "updated_at")
@@ -27,8 +28,8 @@ class NewsItemAdmin(admin.ModelAdmin):
 
 @admin.register(Event)
 class EventAdmin(admin.ModelAdmin):
-    list_display = ("title", "category", "starts_at", "status", "published_at", "is_demo")
-    list_filter = ("status", "category", "is_demo")
+    list_display = ("title", "category", "starts_at", "status", "published_at")
+    list_filter = ("status", "category")
     search_fields = ("title", "description", "location")
     prepopulated_fields = {"slug": ("title",)}
     readonly_fields = ("preview_token", "created_at", "updated_at")
