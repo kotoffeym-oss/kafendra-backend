@@ -1,3 +1,4 @@
+import os
 import tempfile
 
 from django.core.exceptions import ValidationError
@@ -16,6 +17,7 @@ from .models import (
     StudentDocument,
     StudentResource,
 )
+from .seed import seed_education
 
 
 class EducationApiTests(TestCase):
@@ -77,6 +79,21 @@ class EducationApiTests(TestCase):
         self.assertEqual(searched.status_code, 200)
         self.assertEqual(searched.data["count"], 1)
         self.assertEqual(searched.data["results"][0]["slug"], self.bachelor.slug)
+
+    def test_programs_ordering(self) -> None:
+        desc = self.client.get("/api/v1/education/programs/?ordering=-code")
+        self.assertEqual(desc.status_code, 200)
+        self.assertEqual(
+            [item["slug"] for item in desc.data["results"]],
+            [self.master.slug, self.bachelor.slug],
+        )
+
+        asc = self.client.get("/api/v1/education/programs/?ordering=code")
+        self.assertEqual(asc.status_code, 200)
+        self.assertEqual(
+            [item["slug"] for item in asc.data["results"]],
+            [self.bachelor.slug, self.master.slug],
+        )
 
     def test_program_detail_includes_nested_data(self) -> None:
         response = self.client.get(f"/api/v1/education/programs/{self.bachelor.slug}/")
@@ -207,3 +224,24 @@ class EducationApiTests(TestCase):
         self.assertEqual(by_search.status_code, 200)
         self.assertEqual(by_search.data["count"], 1)
         self.assertEqual(by_search.data["results"][0]["title"], "Электронная библиотека")
+
+
+class EducationSeedTests(TestCase):
+    def test_seed_education_is_idempotent(self) -> None:
+        with tempfile.TemporaryDirectory() as media_dir:
+            with override_settings(MEDIA_ROOT=media_dir):
+                seed_education()
+                seed_education()
+
+                self.assertEqual(EducationalProgram.objects.count(), 3)
+                self.assertEqual(Discipline.objects.count(), 9)
+                self.assertEqual(Competence.objects.count(), 7)
+                self.assertEqual(AdmissionSection.objects.count(), 3)
+                self.assertEqual(AdmissionResource.objects.count(), 2)
+                self.assertEqual(StudentDocument.objects.count(), 2)
+                self.assertEqual(StudentAnnouncement.objects.count(), 3)
+                self.assertEqual(StudentAnnouncement.objects.filter(is_pinned=True).count(), 1)
+                self.assertEqual(StudentResource.objects.count(), 3)
+
+                docs_dir = os.path.join(media_dir, "education", "documents")
+                self.assertEqual(len(os.listdir(docs_dir)), 2)
