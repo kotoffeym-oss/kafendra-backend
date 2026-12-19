@@ -26,7 +26,7 @@ from .serializers import (
     list=extend_schema(
         tags=["Образование"],
         summary="Список образовательных программ",
-        description="Активные программы. Доступны фильтр по degree и поиск по search.",
+        description="Активные программы. Доступны фильтр degree, поиск и сортировка.",
     ),
     retrieve=extend_schema(
         tags=["Образование"],
@@ -38,9 +38,10 @@ class EducationalProgramViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = EducationalProgram.objects.filter(is_active=True)
     serializer_class = EducationalProgramListSerializer
     lookup_field = "slug"
-    filter_backends = [DjangoFilterBackend, filters.SearchFilter]
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ["degree"]
     search_fields = ["title", "code", "description"]
+    ordering_fields = ["degree", "code", "title", "created_at"]
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -75,22 +76,23 @@ class AdmissionView(APIView):
     get=extend_schema(
         tags=["Образование"],
         summary="Документы для студентов",
-        description="Возвращает список документов с фильтрацией по category и поиском по названию.",
+        description="Документы с фильтром по category, поиском по названию и сортировкой.",
     ),
 )
 class StudentDocumentListView(generics.ListAPIView):
     queryset = StudentDocument.objects.all()
     serializer_class = StudentDocumentSerializer
-    filter_backends = [DjangoFilterBackend, filters.SearchFilter]
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ["category"]
     search_fields = ["title"]
+    ordering_fields = ["category", "title", "created_at"]
 
 
 @extend_schema_view(
     list=extend_schema(
         tags=["Образование"],
         summary="Объявления для студентов",
-        description="Возвращает активные объявления (сначала закреплённые, затем свежие).",
+        description="Активные объявления (по умолчанию сначала закреплённые, затем свежие).",
     ),
     retrieve=extend_schema(
         tags=["Образование"],
@@ -101,21 +103,23 @@ class StudentDocumentListView(generics.ListAPIView):
 class StudentAnnouncementViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = StudentAnnouncement.objects.filter(is_active=True)
     serializer_class = StudentAnnouncementSerializer
-    filter_backends = [DjangoFilterBackend, filters.SearchFilter]
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ["is_pinned"]
     search_fields = ["title", "content"]
+    ordering_fields = ["is_pinned", "created_at"]
 
 
 @extend_schema_view(
     get=extend_schema(
         tags=["Образование"],
         summary="Учебные ресурсы для студентов",
-        description="Возвращает список полезных ссылок с фильтром по category и поиском по search.",
+        description="Полезные ссылки с фильтром по category, поиском и сортировкой.",
     ),
 )
 class StudentResourceListView(generics.ListAPIView):
     queryset = StudentResource.objects.all()
     serializer_class = StudentResourceSerializer
-    filter_backends = [DjangoFilterBackend, filters.SearchFilter]
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ["category"]
     search_fields = ["title", "description"]
+    ordering_fields = ["category", "title", "created_at"]
