@@ -2,6 +2,8 @@ from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from apps.core.models import PublishableModel
+
 from .models import Event, NewsCategory, NewsItem
 
 
@@ -12,18 +14,7 @@ class NewsCategorySerializer(serializers.ModelSerializer):
 
 
 class NewsItemShortSerializer(serializers.ModelSerializer):
-    """Урезанный вид новости для блока «Читайте также»."""
-
     category = NewsCategorySerializer(read_only=True)
-
-    class Meta:
-        model = NewsItem
-        fields = ("id", "title", "slug", "category", "excerpt", "published_at", "is_demo")
-
-
-class NewsItemSerializer(serializers.ModelSerializer):
-    category = NewsCategorySerializer(read_only=True)
-    related = serializers.SerializerMethodField()
 
     class Meta:
         model = NewsItem
@@ -32,29 +23,57 @@ class NewsItemSerializer(serializers.ModelSerializer):
             "title",
             "slug",
             "category",
+            "excerpt",
             "cover",
+            "published_at",
+            "is_featured",
+        )
+
+
+class NewsItemListSerializer(NewsItemShortSerializer):
+    class Meta(NewsItemShortSerializer.Meta):
+        fields = (
+            "id",
+            "title",
+            "slug",
+            "category",
+            "excerpt",
+            "cover",
+            "published_at",
+            "is_featured",
+        )
+
+
+class NewsItemDetailSerializer(NewsItemShortSerializer):
+    related = serializers.SerializerMethodField()
+
+    class Meta(NewsItemShortSerializer.Meta):
+        fields = (
+            "id",
+            "title",
+            "slug",
+            "category",
             "excerpt",
             "content",
-            "is_featured",
-            "is_demo",
-            "status",
+            "cover",
             "published_at",
+            "is_featured",
             "related",
         )
 
     @extend_schema_field(NewsItemShortSerializer(many=True))
     def get_related(self, obj):
-        # Отдаём блок «Читайте также» только на детальной странице новости
-        view = self.context.get("view")
-        if view and view.action != "retrieve":
-            return None
-
         qs = (
-            NewsItem.objects.select_related("category")
-            .filter(status="published", published_at__lte=timezone.now())
-            .exclude(pk=obj.pk)[:2]
+            NewsItem.objects.filter(
+                status=PublishableModel.Status.PUBLISHED,
+                published_at__isnull=False,
+                published_at__lte=timezone.now(),
+            )
+            .exclude(pk=obj.pk)
+            .select_related("category")
+            .order_by("-published_at")[:3]
         )
-        return NewsItemShortSerializer(qs, many=True).data
+        return NewsItemShortSerializer(qs, many=True, context=self.context).data
 
 
 class EventSerializer(serializers.ModelSerializer):
@@ -68,12 +87,10 @@ class EventSerializer(serializers.ModelSerializer):
             "slug",
             "category",
             "description",
-            "location",
+            "cover",
             "starts_at",
             "ends_at",
+            "location",
             "registration_url",
-            "cover",
-            "is_demo",
-            "status",
             "published_at",
         )

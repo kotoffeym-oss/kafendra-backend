@@ -10,6 +10,7 @@ class NewsCategory(models.Model):
     class Meta:
         verbose_name = "Категория новостей"
         verbose_name_plural = "Категории новостей"
+        ordering = ["name"]
 
     def __str__(self):
         return self.name
@@ -30,7 +31,6 @@ class NewsItem(PublishableModel):
     excerpt = models.CharField("Короткий анонс (до 160 символов)", max_length=160, blank=True)
     content = models.TextField("Полный текст")
     is_featured = models.BooleanField("Показывать на главной", default=False)
-    is_demo = models.BooleanField("Демо-материал", default=False)
 
     class Meta:
         verbose_name = "Новость"
@@ -58,7 +58,6 @@ class Event(PublishableModel):
     ends_at = models.DateTimeField("Время окончания", blank=True, null=True)
     registration_url = models.URLField("Ссылка на регистрацию", blank=True)
     cover = models.ImageField("Обложка", upload_to="events/covers/", blank=True, null=True)
-    is_demo = models.BooleanField("Демо-материал", default=False)
 
     class Meta:
         verbose_name = "Мероприятие"
