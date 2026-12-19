@@ -1,4 +1,3 @@
-# Register your models here.
 from django.contrib import admin
 
 from .models import Teacher
@@ -11,4 +10,5 @@ class TeacherAdmin(admin.ModelAdmin):
     search_fields = ("full_name", "email", "interests")
     list_editable = ("order", "is_active")
     prepopulated_fields = {"slug": ("full_name",)}
+    filter_horizontal = ("disciplines",)
     readonly_fields = ("created_at", "updated_at")

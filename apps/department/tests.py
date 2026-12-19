@@ -1,7 +1,8 @@
-# Create your tests here.
 from django.contrib.auth import get_user_model
 from rest_framework import status
 from rest_framework.test import APITestCase
+
+from apps.education.models import Discipline, EducationalProgram
 
 from .models import Teacher
 
@@ -93,6 +94,7 @@ class TeacherAPITests(APITestCase):
                 "email",
                 "bio",
                 "interests",
+                "disciplines",
                 "order",
                 "created_at",
                 "updated_at",
@@ -100,6 +102,39 @@ class TeacherAPITests(APITestCase):
         )
         self.assertEqual(response.data["email"], "ivanov@example.com")
         self.assertEqual(response.data["bio"], "Биография Иванова")
+        self.assertEqual(response.data["disciplines"], [])
+
+    def test_detail_includes_disciplines(self):
+        program = EducationalProgram.objects.create(
+            title="Прикладная информатика",
+            slug="prikladnaya-informatika",
+            code="09.03.03",
+            degree=EducationalProgram.Degree.BACHELOR,
+            study_form="Очная",
+            duration="4 года",
+        )
+        discipline = Discipline.objects.create(
+            program=program,
+            title="Машинное обучение",
+            semester=6,
+            short_description="Основы анализа данных",
+        )
+        self.ivanov.disciplines.add(discipline)
+
+        response = self.client.get(f"/api/v1/department/teachers/{self.ivanov.slug}/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.data["disciplines"],
+            [
+                {
+                    "id": discipline.id,
+                    "title": "Машинное обучение",
+                    "semester": 6,
+                    "program_title": "Прикладная информатика",
+                    "program_slug": "prikladnaya-informatika",
+                }
+            ],
+        )
 
     def test_inactive_teacher_detail_returns_404(self):
         response = self.client.get(f"/api/v1/department/teachers/{self.inactive.slug}/")
