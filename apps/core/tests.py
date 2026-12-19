@@ -1,12 +1,24 @@
+import io
+import sys
+import tempfile
 from datetime import timedelta
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 from django.core.cache import cache
-from django.test import TestCase
+from django.core.management import call_command
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from apps.core.management.commands.setup_roles import (
+    CONTENT_APP_LABELS,
+    EDITORS_GROUP_NAME,
+)
 from apps.core.models import DepartmentInfo, FeedbackMessage, Partner, PublishableModel
 from apps.core.seed import seed_core
 from apps.department.models import Teacher
@@ -288,3 +300,68 @@ class SiteAPITests(APITestCase):
     def test_feedback_get_not_allowed(self) -> None:
         response = self.client.get(reverse("site-feedback"))
         self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+
+
+class ManagementCommandsTests(TestCase):
+    def test_seed_demo_is_idempotent(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_media, override_settings(MEDIA_ROOT=tmp_media):
+            first_out = io.StringIO()
+            call_command("seed_demo", stdout=first_out)
+
+            counts_after_first = (
+                EducationalProgram.objects.count(),
+                Teacher.objects.count(),
+                StudentProject.objects.count(),
+                DepartmentInfo.objects.count(),
+                Partner.objects.count(),
+            )
+            self.assertTrue(all(count > 0 for count in counts_after_first))
+
+            second_out = io.StringIO()
+            call_command("seed_demo", stdout=second_out)
+
+            counts_after_second = (
+                EducationalProgram.objects.count(),
+                Teacher.objects.count(),
+                StudentProject.objects.count(),
+                DepartmentInfo.objects.count(),
+                Partner.objects.count(),
+            )
+            self.assertEqual(counts_after_first, counts_after_second)
+
+    def test_seed_demo_invokes_events_seed_when_available(self) -> None:
+        fake_seed_events = MagicMock()
+        fake_module = SimpleNamespace(seed_events=fake_seed_events)
+
+        with (
+            tempfile.TemporaryDirectory() as tmp_media,
+            override_settings(MEDIA_ROOT=tmp_media),
+            patch.dict(sys.modules, {"apps.events.seed": fake_module}),
+        ):
+            call_command("seed_demo", stdout=io.StringIO())
+
+        fake_seed_events.assert_called_once_with()
+
+    def test_setup_roles_creates_editors_group_with_content_permissions_only(self) -> None:
+        call_command("setup_roles", stdout=io.StringIO())
+        call_command("setup_roles", stdout=io.StringIO())
+
+        group = Group.objects.get(name=EDITORS_GROUP_NAME)
+        app_labels = set(group.permissions.values_list("content_type__app_label", flat=True))
+
+        self.assertEqual(app_labels, set(CONTENT_APP_LABELS))
+        self.assertNotIn("auth", app_labels)
+        self.assertNotIn("admin", app_labels)
+        self.assertNotIn("sessions", app_labels)
+        self.assertNotIn("contenttypes", app_labels)
+
+        User = get_user_model()
+        editor = User.objects.create_user(
+            username="editor_test", password="StrongPassword123!", is_staff=True
+        )
+        editor.groups.add(group)
+
+        self.assertTrue(editor.has_perm("core.change_departmentinfo"))
+        self.assertTrue(editor.has_perm("education.change_educationalprogram"))
+        self.assertFalse(editor.has_perm("auth.add_user"))
+        self.assertFalse(editor.has_perm("auth.change_group"))
