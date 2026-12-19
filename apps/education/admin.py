@@ -26,7 +26,16 @@ class CompetenceInline(admin.TabularInline):
 
 @admin.register(EducationalProgram)
 class EducationalProgramAdmin(admin.ModelAdmin):
-    list_display = ("title", "code", "degree", "study_form", "duration", "is_active")
+    list_display = (
+        "title",
+        "code",
+        "degree",
+        "study_form",
+        "duration",
+        "is_active",
+        "budget_places",
+        "admission_year",
+    )
     list_filter = ("degree", "is_active", "study_form")
     search_fields = ("title", "code", "description")
     list_editable = ("is_active",)
@@ -42,7 +51,14 @@ class EducationalProgramAdmin(admin.ModelAdmin):
         (
             "Описание и обучение",
             {
-                "fields": ("description", "career_prospects", "study_form", "duration"),
+                "fields": (
+                    "description",
+                    "career_prospects",
+                    "study_form",
+                    "duration",
+                    "budget_places",
+                    "admission_year",
+                ),
             },
         ),
         (

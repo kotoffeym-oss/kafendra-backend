@@ -46,6 +46,8 @@ class EducationalProgram(TimeStampedModel):
         max_length=100,
         help_text="Например: 4 года",
     )
+    budget_places = models.PositiveSmallIntegerField("Бюджетных мест", null=True, blank=True)
+    admission_year = models.PositiveSmallIntegerField("Год приёма", null=True, blank=True)
     is_active = models.BooleanField("Активна", default=True)
 
     class Meta:
