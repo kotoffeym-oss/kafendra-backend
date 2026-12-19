@@ -1,11 +1,12 @@
 import uuid
+
 from django.db import models
 from django.utils import timezone
 
 
 class TimeStampedModel(models.Model):
-    created_at = models.DateTimeField('Создано', auto_now_add=True)
-    updated_at = models.DateTimeField('Обновлено', auto_now=True)
+    created_at = models.DateTimeField("Создано", auto_now_add=True)
+    updated_at = models.DateTimeField("Обновлено", auto_now=True)
 
     class Meta:
         abstract = True
@@ -13,24 +14,24 @@ class TimeStampedModel(models.Model):
 
 class PublishableModel(TimeStampedModel):
     class Status(models.TextChoices):
-        DRAFT = 'draft', 'Черновик'
-        PUBLISHED = 'published', 'Опубликовано'
+        DRAFT = "draft", "Черновик"
+        PUBLISHED = "published", "Опубликовано"
 
     status = models.CharField(
-        'Статус',
+        "Статус",
         max_length=20,
         choices=Status.choices,
         default=Status.DRAFT,
         db_index=True,
     )
     published_at = models.DateTimeField(
-        'Дата публикации',
+        "Дата публикации",
         null=True,
         blank=True,
         db_index=True,
     )
     preview_token = models.UUIDField(
-        'Токен предпросмотра',
+        "Токен предпросмотра",
         default=uuid.uuid4,
         editable=False,
         unique=True,
