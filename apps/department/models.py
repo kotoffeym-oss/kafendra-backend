@@ -1,4 +1,3 @@
-# Create your models here.
 from django.db import models
 
 from apps.core.models import TimeStampedModel
@@ -20,14 +19,12 @@ class Teacher(TimeStampedModel):
     interests = models.TextField("Профессиональные интересы", blank=True)
     order = models.PositiveIntegerField("Порядок сортировки", default=0)
     is_active = models.BooleanField("Активен", default=True)
-
-    # Поле disciplines добавим отдельным PR после вливания apps/education:
-    # disciplines = models.ManyToManyField(
-    #     "education.Discipline",
-    #     verbose_name="Дисциплины",
-    #     blank=True,
-    #     related_name="teachers",
-    # )
+    disciplines = models.ManyToManyField(
+        "education.Discipline",
+        verbose_name="Дисциплины",
+        blank=True,
+        related_name="teachers",
+    )
 
     class Meta:
         verbose_name = "Преподаватель"

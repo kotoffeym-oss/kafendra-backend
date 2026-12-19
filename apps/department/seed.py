@@ -1,0 +1,81 @@
+from apps.education.models import Discipline
+
+from .models import Teacher
+
+DEMO_TEACHERS = (
+    {
+        "slug": "sokolov-andrey",
+        "full_name": "Соколов Андрей Викторович",
+        "position": "Заведующий кафедрой, профессор",
+        "academic_degree": "д.т.н., профессор",
+        "email": "sokolov@example.edu",
+        "bio": (
+            "Руководит научно-исследовательскими проектами кафедры в области "
+            "информационных систем и цифрового моделирования."
+        ),
+        "interests": "Архитектура ИС, системный анализ, моделирование бизнес-процессов",
+        "order": 1,
+        "is_active": True,
+    },
+    {
+        "slug": "morozova-elena",
+        "full_name": "Морозова Елена Дмитриевна",
+        "position": "Доцент",
+        "academic_degree": "к.э.н., доцент",
+        "email": "morozova@example.edu",
+        "bio": (
+            "Ведёт курсы по анализу данных и прикладной статистике, "
+            "курирует студенческие исследовательские работы."
+        ),
+        "interests": "Анализ данных, эконометрика, визуализация показателей",
+        "order": 2,
+        "is_active": True,
+    },
+    {
+        "slug": "kovalev-dmitry",
+        "full_name": "Ковалёв Дмитрий Сергеевич",
+        "position": "Старший преподаватель",
+        "academic_degree": "к.т.н.",
+        "email": "kovalev@example.edu",
+        "bio": (
+            "Специализируется на серверной разработке, проектировании баз данных "
+            "и современных веб-архитектурах."
+        ),
+        "interests": "Python, Django, PostgreSQL, REST API, DevOps",
+        "order": 3,
+        "is_active": True,
+    },
+    {
+        "slug": "novikova-olga",
+        "full_name": "Новикова Ольга Павловна",
+        "position": "Ассистент",
+        "academic_degree": "",
+        "email": "novikova@example.edu",
+        "bio": (
+            "Проводит практические занятия по программированию и помогает "
+            "студенческим командам готовить проекты к защите."
+        ),
+        "interests": "Фронтенд-разработка, проектирование интерфейсов, UX-исследования",
+        "order": 4,
+        "is_active": True,
+    },
+)
+
+
+def seed_department() -> None:
+    """Идемпотентно наполняет базу демо-преподавателями кафедры."""
+    teachers: list[Teacher] = []
+    for data in DEMO_TEACHERS:
+        defaults = {key: value for key, value in data.items() if key != "slug"}
+        teacher, _ = Teacher.objects.update_or_create(
+            slug=data["slug"],
+            defaults=defaults,
+        )
+        teachers.append(teacher)
+
+    disciplines = list(Discipline.objects.order_by("program_id", "semester", "title"))
+    if disciplines:
+        for index, teacher in enumerate(teachers):
+            assigned = disciplines[index :: len(teachers)]
+            if assigned:
+                teacher.disciplines.add(*assigned)
