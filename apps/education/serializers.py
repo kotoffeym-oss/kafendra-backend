@@ -1,3 +1,4 @@
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from .models import (
@@ -13,9 +14,15 @@ from .models import (
 
 
 class DisciplineSerializer(serializers.ModelSerializer):
+    course = serializers.SerializerMethodField()
+
     class Meta:
         model = Discipline
-        fields = ("id", "title", "semester", "short_description")
+        fields = ("id", "title", "semester", "course", "short_description")
+
+    @extend_schema_field(serializers.IntegerField())
+    def get_course(self, obj) -> int:
+        return (obj.semester + 1) // 2
 
 
 class CompetenceSerializer(serializers.ModelSerializer):
@@ -38,6 +45,8 @@ class EducationalProgramListSerializer(serializers.ModelSerializer):
             "degree_display",
             "study_form",
             "duration",
+            "budget_places",
+            "admission_year",
         )
 
 

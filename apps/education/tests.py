@@ -18,6 +18,7 @@ from .models import (
     StudentResource,
 )
 from .seed import seed_education
+from .serializers import DisciplineSerializer
 
 
 class EducationApiTests(TestCase):
@@ -32,6 +33,8 @@ class EducationApiTests(TestCase):
             career_prospects="Backend- и frontend-разработчик",
             study_form="Очная",
             duration="4 года",
+            budget_places=30,
+            admission_year=2025,
             is_active=True,
         )
         self.master = EducationalProgram.objects.create(
@@ -67,8 +70,16 @@ class EducationApiTests(TestCase):
     def test_programs_list_filters_and_hides_inactive(self) -> None:
         response = self.client.get("/api/v1/education/programs/")
         self.assertEqual(response.status_code, 200)
-        slugs = [item["slug"] for item in response.data["results"]]
+        results = response.data["results"]
+        slugs = [item["slug"] for item in results]
         self.assertEqual(slugs, [self.bachelor.slug, self.master.slug])
+
+        bachelor_item = results[0]
+        self.assertEqual(bachelor_item["budget_places"], 30)
+        self.assertEqual(bachelor_item["admission_year"], 2025)
+        master_item = results[1]
+        self.assertIsNone(master_item["budget_places"])
+        self.assertIsNone(master_item["admission_year"])
 
         filtered = self.client.get("/api/v1/education/programs/?degree=master")
         self.assertEqual(filtered.status_code, 200)
@@ -95,12 +106,15 @@ class EducationApiTests(TestCase):
             [self.bachelor.slug, self.master.slug],
         )
 
-    def test_program_detail_includes_nested_data(self) -> None:
+    def test_program_detail_includes_nested_data_and_course(self) -> None:
         response = self.client.get(f"/api/v1/education/programs/{self.bachelor.slug}/")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["degree_display"], "Бакалавриат")
+        self.assertEqual(response.data["budget_places"], 30)
+        self.assertEqual(response.data["admission_year"], 2025)
         self.assertEqual(len(response.data["disciplines"]), 1)
         self.assertEqual(response.data["disciplines"][0]["title"], "Базы данных")
+        self.assertEqual(response.data["disciplines"][0]["course"], 2)
         self.assertEqual(len(response.data["competences"]), 1)
         self.assertEqual(response.data["competences"][0]["code"], "ОПК-1")
 
@@ -108,6 +122,17 @@ class EducationApiTests(TestCase):
             f"/api/v1/education/programs/{self.inactive_program.slug}/"
         )
         self.assertEqual(inactive_response.status_code, 404)
+
+    def test_discipline_course_calculation(self) -> None:
+        expected = {1: 1, 2: 1, 3: 2, 4: 2, 5: 3, 6: 3, 7: 4, 8: 4}
+        for semester, course in expected.items():
+            discipline = Discipline(
+                program=self.bachelor,
+                title=f"Дисциплина {semester}",
+                semester=semester,
+            )
+            data = DisciplineSerializer(discipline).data
+            self.assertEqual(data["course"], course)
 
     def test_programs_endpoint_is_read_only(self) -> None:
         response = self.client.post("/api/v1/education/programs/", {"title": "Test"})
@@ -233,11 +258,29 @@ class EducationSeedTests(TestCase):
                 seed_education()
                 seed_education()
 
-                self.assertEqual(EducationalProgram.objects.count(), 3)
-                self.assertEqual(Discipline.objects.count(), 9)
+                self.assertEqual(EducationalProgram.objects.count(), 2)
+                pi = EducationalProgram.objects.get(slug="prikladnaya-informatika")
+                self.assertEqual(pi.code, "09.03.03")
+                self.assertEqual(pi.budget_places, 30)
+                self.assertEqual(pi.admission_year, 2025)
+                pi_semesters = list(
+                    pi.disciplines.order_by("semester").values_list("semester", flat=True)
+                )
+                self.assertEqual(pi_semesters, list(range(1, 9)))
+
+                bi = EducationalProgram.objects.get(slug="biznes-informatika")
+                self.assertEqual(bi.code, "38.03.05")
+                self.assertEqual(bi.budget_places, 10)
+                self.assertEqual(bi.admission_year, 2025)
+
+                self.assertEqual(Discipline.objects.count(), 14)
                 self.assertEqual(Competence.objects.count(), 7)
-                self.assertEqual(AdmissionSection.objects.count(), 3)
+                self.assertEqual(AdmissionSection.objects.count(), 2)
                 self.assertEqual(AdmissionResource.objects.count(), 2)
+                welcome_exists = AdmissionResource.objects.filter(
+                    url="https://welcome.vstu.ru/"
+                ).exists()
+                self.assertTrue(welcome_exists)
                 self.assertEqual(StudentDocument.objects.count(), 2)
                 self.assertEqual(StudentAnnouncement.objects.count(), 3)
                 self.assertEqual(StudentAnnouncement.objects.filter(is_pinned=True).count(), 1)
