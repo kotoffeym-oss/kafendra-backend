@@ -1,7 +1,9 @@
 import uuid
 from datetime import timedelta
 
+from django.contrib.admin.sites import AdminSite
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.test import RequestFactory
 from django.utils import timezone
 from rest_framework import status
@@ -9,8 +11,8 @@ from rest_framework.test import APITestCase
 
 from apps.core.models import PublishableModel
 
-from .admin import make_published
-from .models import Event, NewsCategory, NewsItem
+from .admin import ContestAdmin, EventAdmin, NewsItemAdmin, make_published
+from .models import Contest, Event, EventMedia, NewsCategory, NewsItem, NewsMedia
 from .seed import seed_events
 
 User = get_user_model()
@@ -167,3 +169,141 @@ class EventsAPITestCase(APITestCase):
         self.assertEqual(NewsCategory.objects.count(), cats_count)
         self.assertEqual(NewsItem.objects.count(), news_count)
         self.assertEqual(Event.objects.count(), events_count)
+
+
+class EventsGalleryContestsTests(APITestCase):
+    def setUp(self):
+        self.cat_news, _ = NewsCategory.objects.get_or_create(
+            slug="news", defaults={"name": "Новости"}
+        )
+        self.cat_contests, _ = NewsCategory.objects.get_or_create(
+            slug="contests", defaults={"name": "Конкурсы"}
+        )
+        self.cat_events, _ = NewsCategory.objects.get_or_create(
+            slug="events", defaults={"name": "Мероприятия"}
+        )
+        self.cat_projects, _ = NewsCategory.objects.get_or_create(
+            slug="student-projects", defaults={"name": "Студенческие проекты"}
+        )
+        self.now = timezone.now()
+        self.site = AdminSite()
+        self.factory = RequestFactory()
+
+    def test_admin_does_not_register_news_category(self):
+        from django.contrib import admin
+
+        self.assertNotIn(NewsCategory, admin.site._registry)
+        self.assertIn(Contest, admin.site._registry)
+
+    def test_contest_and_news_admin_queryset_and_auto_category(self):
+        news = NewsItem.objects.create(
+            title="Обычная новость",
+            slug="plain-news",
+            category=self.cat_news,
+            content="Текст",
+            status=PublishableModel.Status.PUBLISHED,
+            published_at=self.now - timedelta(hours=1),
+        )
+        contest = Contest.objects.create(
+            title="Новый конкурс",
+            slug="new-contest",
+            category=self.cat_contests,
+            content="Текст конкурса",
+            status=PublishableModel.Status.PUBLISHED,
+            published_at=self.now - timedelta(hours=1),
+        )
+
+        request = self.factory.get("/admin/")
+        news_admin = NewsItemAdmin(NewsItem, self.site)
+        contest_admin = ContestAdmin(Contest, self.site)
+
+        self.assertIn(news.pk, news_admin.get_queryset(request).values_list("pk", flat=True))
+        self.assertNotIn(contest.pk, news_admin.get_queryset(request).values_list("pk", flat=True))
+        self.assertIn(contest.pk, contest_admin.get_queryset(request).values_list("pk", flat=True))
+        self.assertNotIn(news.pk, contest_admin.get_queryset(request).values_list("pk", flat=True))
+
+        # Автоподстановка категории при сохранении
+        new_news = NewsItem(title="Авто новость", slug="auto-news", content="Текст")
+        news_admin.save_model(request, new_news, form=None, change=False)
+        self.assertEqual(new_news.category.slug, "news")
+
+        new_contest = Contest(title="Авто конкурс", slug="auto-contest", content="Текст")
+        contest_admin.save_model(request, new_contest, form=None, change=False)
+        self.assertEqual(new_contest.category.slug, "contests")
+
+        new_event = Event(
+            title="Авто событие",
+            slug="auto-event",
+            description="Описание",
+            location="Ауд. 101",
+            starts_at=self.now + timedelta(days=1),
+        )
+        event_admin = EventAdmin(Event, self.site)
+        event_admin.save_model(request, new_event, form=None, change=False)
+        self.assertEqual(new_event.category.slug, "events")
+
+    def test_media_clean_validation(self):
+        news = NewsItem.objects.create(
+            title="Новость с медиа",
+            slug="news-with-media",
+            category=self.cat_news,
+            content="Текст",
+            status=PublishableModel.Status.PUBLISHED,
+            published_at=self.now - timedelta(hours=1),
+        )
+        # Пустые image и video_url
+        with self.assertRaises(ValidationError):
+            NewsMedia(news_item=news).clean()
+
+        # Запрещённая javascript:-ссылка
+        with self.assertRaises(ValidationError):
+            NewsMedia(news_item=news, video_url="javascript:alert(1)").clean()
+
+        # Валидная ссылка проходит проверку
+        valid_media = NewsMedia(
+            news_item=news,
+            video_url="https://rutube.ru/video/123/",
+            caption="Видеообзор",
+            order=1,
+        )
+        valid_media.clean()
+        valid_media.save()
+
+        # Проверяем, что media отдаётся в detail API
+        resp = self.client.get(f"/api/v1/events/articles/{news.slug}/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(len(resp.data["media"]), 1)
+        self.assertEqual(resp.data["media"][0]["video_url"], "https://rutube.ru/video/123/")
+        self.assertIsNone(resp.data["related_project"])
+
+    def test_event_media_and_ics_endpoint(self):
+        event = Event.objects.create(
+            title="Открытая лекция",
+            slug="open-lecture",
+            category=self.cat_events,
+            description="Описание лекции",
+            location="Ауд. 204",
+            starts_at=self.now + timedelta(days=2),
+            status=PublishableModel.Status.PUBLISHED,
+            published_at=self.now - timedelta(hours=1),
+        )
+        EventMedia.objects.create(
+            event=event,
+            video_url="https://vk.com/video-1_2",
+            caption="Тизер",
+            order=1,
+        )
+
+        # Проверяем media в API мероприятий
+        resp = self.client.get(f"/api/v1/events/events/{event.slug}/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(len(resp.data["media"]), 1)
+        self.assertEqual(resp.data["media"][0]["video_url"], "https://vk.com/video-1_2")
+
+        # Проверяем скачивание .ics
+        ics_resp = self.client.get(f"/api/v1/events/events/{event.slug}/ics/")
+        self.assertEqual(ics_resp.status_code, 200)
+        self.assertIn("text/calendar", ics_resp["Content-Type"])
+        body = ics_resp.content.decode("utf-8")
+        self.assertIn("BEGIN:VCALENDAR", body)
+        self.assertIn("SUMMARY:Открытая лекция", body)
