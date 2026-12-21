@@ -1,3 +1,4 @@
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.department.serializers import TeacherShortSerializer
@@ -19,7 +20,8 @@ class ProjectMemberSerializer(serializers.ModelSerializer):
 
 class StudentProjectListSerializer(serializers.ModelSerializer):
     category = ProjectCategorySerializer(read_only=True)
-    supervisor = TeacherShortSerializer(read_only=True)
+    supervisor = TeacherShortSerializer(read_only=True, allow_null=True)
+    tech_stack = serializers.SerializerMethodField()
 
     class Meta:
         model = StudentProject
@@ -30,6 +32,8 @@ class StudentProjectListSerializer(serializers.ModelSerializer):
             "category",
             "year",
             "short_description",
+            "tech_stack",
+            "client",
             "cover",
             "repository_url",
             "demo_url",
@@ -37,6 +41,10 @@ class StudentProjectListSerializer(serializers.ModelSerializer):
             "is_featured",
             "published_at",
         )
+
+    @extend_schema_field(serializers.ListField(child=serializers.CharField()))
+    def get_tech_stack(self, obj: StudentProject) -> list[str]:
+        return [item.strip() for item in obj.tech_stack.split(",") if item.strip()]
 
 
 class StudentProjectDetailSerializer(StudentProjectListSerializer):

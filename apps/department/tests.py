@@ -1,10 +1,15 @@
+import tempfile
+
 from django.contrib.auth import get_user_model
+from django.test import TestCase, override_settings
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from apps.education.models import Discipline, EducationalProgram
+from apps.education.seed import seed_education
 
 from .models import Teacher
+from .seed import seed_department
 
 
 class TeacherAPITests(APITestCase):
@@ -18,6 +23,7 @@ class TeacherAPITests(APITestCase):
             bio="Биография Иванова",
             interests="Нейросети, машинное обучение",
             order=2,
+            is_head=False,
             is_active=True,
         )
         self.petrov = Teacher.objects.create(
@@ -29,6 +35,7 @@ class TeacherAPITests(APITestCase):
             bio="Биография Петрова",
             interests="Базы данных, SQL",
             order=1,
+            is_head=False,
             is_active=True,
         )
         self.andreev = Teacher.objects.create(
@@ -36,6 +43,7 @@ class TeacherAPITests(APITestCase):
             slug="andreev-andrey",
             position="Старший преподаватель",
             order=1,
+            is_head=False,
             is_active=True,
         )
         self.inactive = Teacher.objects.create(
@@ -43,6 +51,7 @@ class TeacherAPITests(APITestCase):
             slug="hidden-teacher",
             position="Ассистент",
             order=0,
+            is_head=True,
             is_active=False,
         )
 
@@ -60,6 +69,19 @@ class TeacherAPITests(APITestCase):
             [self.andreev.slug, self.petrov.slug, self.ivanov.slug],
         )
 
+    def test_head_teacher_appears_first_regardless_of_order(self):
+        self.ivanov.is_head = True
+        self.ivanov.save(update_fields=["is_head"])
+
+        response = self.client.get("/api/v1/department/teachers/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        slugs = [item["slug"] for item in response.data["results"]]
+        self.assertEqual(
+            slugs,
+            [self.ivanov.slug, self.andreev.slug, self.petrov.slug],
+        )
+        self.assertTrue(response.data["results"][0]["is_head"])
+
     def test_list_serializer_fields(self):
         response = self.client.get("/api/v1/department/teachers/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -75,9 +97,12 @@ class TeacherAPITests(APITestCase):
                 "position",
                 "academic_degree",
                 "interests",
+                "is_head",
+                "disciplines",
                 "order",
             },
         )
+        self.assertEqual(first["disciplines"], [])
 
     def test_detail_returns_full_fields(self):
         response = self.client.get(f"/api/v1/department/teachers/{self.ivanov.slug}/")
@@ -94,6 +119,7 @@ class TeacherAPITests(APITestCase):
                 "email",
                 "bio",
                 "interests",
+                "is_head",
                 "disciplines",
                 "order",
                 "created_at",
@@ -102,9 +128,10 @@ class TeacherAPITests(APITestCase):
         )
         self.assertEqual(response.data["email"], "ivanov@example.com")
         self.assertEqual(response.data["bio"], "Биография Иванова")
+        self.assertFalse(response.data["is_head"])
         self.assertEqual(response.data["disciplines"], [])
 
-    def test_detail_includes_disciplines(self):
+    def test_list_and_detail_include_disciplines(self):
         program = EducationalProgram.objects.create(
             title="Прикладная информатика",
             slug="prikladnaya-informatika",
@@ -121,20 +148,25 @@ class TeacherAPITests(APITestCase):
         )
         self.ivanov.disciplines.add(discipline)
 
-        response = self.client.get(f"/api/v1/department/teachers/{self.ivanov.slug}/")
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(
-            response.data["disciplines"],
-            [
-                {
-                    "id": discipline.id,
-                    "title": "Машинное обучение",
-                    "semester": 6,
-                    "program_title": "Прикладная информатика",
-                    "program_slug": "prikladnaya-informatika",
-                }
-            ],
-        )
+        expected = [
+            {
+                "id": discipline.id,
+                "title": "Машинное обучение",
+                "semester": 6,
+                "program_title": "Прикладная информатика",
+                "program_slug": "prikladnaya-informatika",
+            }
+        ]
+
+        list_response = self.client.get("/api/v1/department/teachers/")
+        self.assertEqual(list_response.status_code, status.HTTP_200_OK)
+        by_slug = {item["slug"]: item for item in list_response.data["results"]}
+        self.assertEqual(by_slug[self.ivanov.slug]["disciplines"], expected)
+        self.assertEqual(by_slug[self.petrov.slug]["disciplines"], [])
+
+        detail_response = self.client.get(f"/api/v1/department/teachers/{self.ivanov.slug}/")
+        self.assertEqual(detail_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(detail_response.data["disciplines"], expected)
 
     def test_inactive_teacher_detail_returns_404(self):
         response = self.client.get(f"/api/v1/department/teachers/{self.inactive.slug}/")
@@ -178,3 +210,24 @@ class TeacherAPITests(APITestCase):
             {"full_name": "Новый", "slug": "new", "position": "Доцент"},
         )
         self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+
+
+class DepartmentSeedTests(TestCase):
+    def test_seed_department_is_idempotent(self):
+        with (
+            tempfile.TemporaryDirectory() as media_dir,
+            override_settings(MEDIA_ROOT=media_dir),
+        ):
+            seed_education()
+            seed_department()
+            seed_department()
+
+        self.assertEqual(Teacher.objects.count(), 5)
+        heads = Teacher.objects.filter(is_head=True)
+        self.assertEqual(heads.count(), 1)
+        head = heads.first()
+        self.assertEqual(head.slug, "skiter-natalia")
+        self.assertEqual(head.full_name, "Скитер Наталья Николаевна")
+        self.assertEqual(head.position, "Заведующая кафедрой")
+        self.assertEqual(Teacher.objects.first().slug, "skiter-natalia")
+        self.assertTrue(all(teacher.disciplines.exists() for teacher in Teacher.objects.all()))

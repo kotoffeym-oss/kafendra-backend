@@ -1,4 +1,3 @@
-# Create your models here.
 from django.db import models
 
 from apps.core.models import PublishableModel
@@ -28,8 +27,16 @@ class StudentProject(PublishableModel):
     )
     year = models.PositiveSmallIntegerField("Год")
     short_description = models.TextField("Краткое описание")
-    description = models.TextField("Полное описание")
+    description = models.TextField("Полное описание", blank=True, default="")
     results = models.TextField("Результаты", blank=True)
+    tech_stack = models.CharField(
+        "Стек технологий",
+        max_length=500,
+        blank=True,
+        default="",
+        help_text="Через запятую, например: Python, Django, Vue.js",
+    )
+    client = models.CharField("Заказчик", max_length=255, blank=True, default="")
     cover = models.ImageField(
         "Обложка",
         upload_to="science/projects/",

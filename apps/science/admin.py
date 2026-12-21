@@ -1,4 +1,3 @@
-# Register your models here.
 from django.contrib import admin
 from django.utils import timezone
 
@@ -23,6 +22,7 @@ class StudentProjectAdmin(admin.ModelAdmin):
         "title",
         "category",
         "year",
+        "client",
         "supervisor",
         "status",
         "published_at",
@@ -38,6 +38,7 @@ class StudentProjectAdmin(admin.ModelAdmin):
                     "slug",
                     "category",
                     "year",
+                    "client",
                     "supervisor",
                     "is_featured",
                 )
@@ -50,6 +51,7 @@ class StudentProjectAdmin(admin.ModelAdmin):
                     "short_description",
                     "description",
                     "results",
+                    "tech_stack",
                 )
             },
         ),
@@ -77,7 +79,7 @@ class StudentProjectAdmin(admin.ModelAdmin):
         ),
     )
     list_filter = ("status", "category", "year", "is_featured")
-    search_fields = ("title", "short_description", "results")
+    search_fields = ("title", "short_description", "results", "tech_stack", "client")
     prepopulated_fields = {"slug": ("title",)}
     autocomplete_fields = ("supervisor",)
     readonly_fields = ("preview_token", "created_at", "updated_at")

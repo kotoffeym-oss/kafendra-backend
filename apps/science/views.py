@@ -20,6 +20,8 @@ from .serializers import (
 class ProjectCategoryViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     queryset = ProjectCategory.objects.all()
     serializer_class = ProjectCategorySerializer
+    pagination_class = None
+    filter_backends = ()
 
 
 @extend_schema_view(

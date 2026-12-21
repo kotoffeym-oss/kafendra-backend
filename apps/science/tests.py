@@ -1,17 +1,19 @@
-# Create your tests here.
 import uuid
 from datetime import timedelta
 
 from django.contrib import admin
 from django.contrib.auth import get_user_model
+from django.test import TestCase
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from apps.department.models import Teacher
+from apps.department.seed import seed_department
 
 from .admin import StudentProjectAdmin
 from .models import ProjectCategory, ProjectMember, StudentProject
+from .seed import seed_science
 
 
 class ScienceAPITests(APITestCase):
@@ -37,6 +39,8 @@ class ScienceAPITests(APITestCase):
             short_description="Краткое описание портала",
             description="Полное описание портала",
             results="Запущен в эксплуатацию",
+            tech_stack=" Python , Django, , Vue.js ",
+            client="ВолгГТУ",
             supervisor=self.supervisor,
             is_featured=True,
             status=StudentProject.Status.PUBLISHED,
@@ -61,7 +65,6 @@ class ScienceAPITests(APITestCase):
             category=self.cat_ai,
             year=2026,
             short_description="Краткое описание анализа",
-            description="Полное описание анализа",
             results="Точность 92%",
             supervisor=None,
             is_featured=False,
@@ -173,6 +176,8 @@ class ScienceAPITests(APITestCase):
                 "category",
                 "year",
                 "short_description",
+                "tech_stack",
+                "client",
                 "cover",
                 "repository_url",
                 "demo_url",
@@ -181,6 +186,8 @@ class ScienceAPITests(APITestCase):
                 "published_at",
             },
         )
+        self.assertEqual(first["tech_stack"], ["Python", "Django", "Vue.js"])
+        self.assertEqual(first["client"], "ВолгГТУ")
         self.assertNotIn("preview_token", first)
         self.assertNotIn("status", first)
 
@@ -198,6 +205,8 @@ class ScienceAPITests(APITestCase):
                 "category",
                 "year",
                 "short_description",
+                "tech_stack",
+                "client",
                 "cover",
                 "repository_url",
                 "demo_url",
@@ -211,6 +220,8 @@ class ScienceAPITests(APITestCase):
                 "updated_at",
             },
         )
+        self.assertEqual(response.data["tech_stack"], ["Python", "Django", "Vue.js"])
+        self.assertEqual(response.data["client"], "ВолгГТУ")
         self.assertNotIn("preview_token", response.data)
         self.assertNotIn("status", response.data)
         self.assertEqual(
@@ -226,12 +237,15 @@ class ScienceAPITests(APITestCase):
             [self.member_one.full_name, self.member_two.full_name],
         )
 
-    def test_detail_with_null_supervisor(self):
+    def test_detail_with_null_supervisor_and_empty_optional_fields(self):
         url = f"/api/v1/science/projects/{self.published_2026_old.slug}/"
         response = self.client.get(url)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertIsNone(response.data["supervisor"])
         self.assertEqual(response.data["members"], [])
+        self.assertEqual(response.data["description"], "")
+        self.assertEqual(response.data["tech_stack"], [])
+        self.assertEqual(response.data["client"], "")
 
     def test_hidden_projects_require_own_valid_preview_token(self):
         hidden_projects = (
@@ -348,16 +362,17 @@ class ScienceAPITests(APITestCase):
             ],
         )
 
-    def test_categories_list_and_no_detail_endpoint(self):
+    def test_categories_list_without_pagination_and_no_detail_endpoint(self):
         response = self.client.get("/api/v1/science/categories/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data["count"], 2)
+        self.assertIsInstance(response.data, list)
+        self.assertEqual(len(response.data), 2)
         self.assertEqual(
-            [item["slug"] for item in response.data["results"]],
+            [item["slug"] for item in response.data],
             [self.cat_web.slug, self.cat_ai.slug],
         )
         self.assertEqual(
-            set(response.data["results"][0].keys()),
+            set(response.data[0].keys()),
             {"id", "name", "slug"},
         )
 
@@ -416,3 +431,46 @@ class ScienceAPITests(APITestCase):
         self.assertEqual(future_draft.status, StudentProject.Status.PUBLISHED)
         self.assertEqual(future_draft.published_at, future_date)
         self.assertFalse(future_draft.is_published)
+
+
+class ScienceSeedTests(TestCase):
+    def test_seed_science_is_idempotent(self):
+        seed_department()
+        seed_science()
+        seed_science()
+
+        categories = dict(ProjectCategory.objects.values_list("slug", "name"))
+        self.assertEqual(
+            categories,
+            {
+                "web": "Веб",
+                "mobile": "Мобильные приложения",
+                "data-analysis": "Анализ данных",
+                "applied-software": "Прикладное ПО",
+            },
+        )
+        self.assertEqual(StudentProject.objects.count(), 5)
+        self.assertEqual(ProjectMember.objects.count(), 11)
+        self.assertEqual(StudentProject.objects.filter(is_featured=True).count(), 3)
+        self.assertTrue(
+            all(project.supervisor is not None for project in StudentProject.objects.all())
+        )
+
+        expert = StudentProject.objects.get(slug="expert-system-enterprise-strategy")
+        self.assertEqual(expert.tech_stack, "Java")
+        self.assertEqual(expert.client, "")
+
+        labor = StudentProject.objects.get(slug="labor-market-forecast-volgograd")
+        self.assertEqual(labor.tech_stack, "Python, Data Science, машинное обучение")
+        self.assertEqual(labor.client, "Волгоградский филиал Банка России")
+
+        daily = StudentProject.objects.get(slug="daily-lunch-mobile-app")
+        self.assertEqual(daily.tech_stack, "Java, Android Studio")
+        self.assertEqual(daily.client, "ООО «ДЕЙЛИ-ЛАНЧ», Санкт-Петербург")
+
+        response = self.client.get("/api/v1/science/projects/labor-market-forecast-volgograd/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.data["tech_stack"],
+            ["Python", "Data Science", "машинное обучение"],
+        )

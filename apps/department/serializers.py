@@ -34,6 +34,8 @@ class TeacherShortSerializer(serializers.ModelSerializer):
 
 
 class TeacherListSerializer(serializers.ModelSerializer):
+    disciplines = TeacherDisciplineSerializer(many=True, read_only=True)
+
     class Meta:
         model = Teacher
         fields = (
@@ -44,6 +46,8 @@ class TeacherListSerializer(serializers.ModelSerializer):
             "position",
             "academic_degree",
             "interests",
+            "is_head",
+            "disciplines",
             "order",
         )
 
@@ -63,6 +67,7 @@ class TeacherDetailSerializer(serializers.ModelSerializer):
             "email",
             "bio",
             "interests",
+            "is_head",
             "disciplines",
             "order",
             "created_at",

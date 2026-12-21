@@ -4,9 +4,24 @@ from .models import Teacher
 
 DEMO_TEACHERS = (
     {
+        "slug": "skiter-natalia",
+        "full_name": "Скитер Наталья Николаевна",
+        "position": "Заведующая кафедрой",
+        "academic_degree": "д.э.н., доцент",
+        "email": "",
+        "bio": (
+            "Заведующая кафедрой «Информационные системы в экономике» ВолгГТУ. "
+            "Руководит образовательной и научной деятельностью кафедры."
+        ),
+        "interests": "Информационные системы в экономике, цифровая экономика",
+        "order": 1,
+        "is_head": True,
+        "is_active": True,
+    },
+    {
         "slug": "sokolov-andrey",
         "full_name": "Соколов Андрей Викторович",
-        "position": "Заведующий кафедрой, профессор",
+        "position": "Профессор",
         "academic_degree": "д.т.н., профессор",
         "email": "sokolov@example.edu",
         "bio": (
@@ -14,7 +29,8 @@ DEMO_TEACHERS = (
             "информационных систем и цифрового моделирования."
         ),
         "interests": "Архитектура ИС, системный анализ, моделирование бизнес-процессов",
-        "order": 1,
+        "order": 2,
+        "is_head": False,
         "is_active": True,
     },
     {
@@ -28,7 +44,8 @@ DEMO_TEACHERS = (
             "курирует студенческие исследовательские работы."
         ),
         "interests": "Анализ данных, эконометрика, визуализация показателей",
-        "order": 2,
+        "order": 3,
+        "is_head": False,
         "is_active": True,
     },
     {
@@ -42,7 +59,8 @@ DEMO_TEACHERS = (
             "и современных веб-архитектурах."
         ),
         "interests": "Python, Django, PostgreSQL, REST API, DevOps",
-        "order": 3,
+        "order": 4,
+        "is_head": False,
         "is_active": True,
     },
     {
@@ -56,14 +74,15 @@ DEMO_TEACHERS = (
             "студенческим командам готовить проекты к защите."
         ),
         "interests": "Фронтенд-разработка, проектирование интерфейсов, UX-исследования",
-        "order": 4,
+        "order": 5,
+        "is_head": False,
         "is_active": True,
     },
 )
 
 
 def seed_department() -> None:
-    """Идемпотентно наполняет базу демо-преподавателями кафедры."""
+    """Идемпотентно наполняет базу преподавателями кафедры."""
     teachers: list[Teacher] = []
     for data in DEMO_TEACHERS:
         defaults = {key: value for key, value in data.items() if key != "slug"}
