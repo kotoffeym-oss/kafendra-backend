@@ -39,12 +39,16 @@ if not DEBUG:
 # Защита админки (нестандартный URL задается в .env / Amvera)
 ADMIN_URL = os.getenv("ADMIN_URL", "admin/")
 
+# Адрес фронтенда (для ссылок предпросмотра черновиков по preview_token)
+FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:8000")
+
 # Ограничение размера загружаемых файлов (10 МБ)
 DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 
 # --- Приложения ---
 INSTALLED_APPS = [
+    "jazzmin",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -166,8 +170,8 @@ REST_FRAMEWORK = {
         "user": "300/min",
         "feedback": "5/hour",
     },
-    # Пагинация по умолчанию
-    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
+    # Пагинация с ограничением max_page_size = 100
+    "DEFAULT_PAGINATION_CLASS": "apps.core.pagination.StandardResultsSetPagination",
     "PAGE_SIZE": 20,
     # Фильтры, поиск и сортировка
     "DEFAULT_FILTER_BACKENDS": [
@@ -184,6 +188,117 @@ SPECTACULAR_SETTINGS = {
     "SERVE_INCLUDE_SCHEMA": False,
 }
 
+# --- Админка (django-jazzmin 4.x / AdminLTE 4) ---
+JAZZMIN_SETTINGS = {
+    "site_title": "Админка кафедры ИСЭ",
+    "site_header": "Кафедра ИСЭ ВолгГТУ",
+    "site_brand": "Кафедра ИСЭ",
+    "welcome_sign": "Панель управления сайтом кафедры ИСЭ ВолгГТУ",
+    "copyright": "Кафедра «Информационные системы в экономике» ВолгГТУ",
+    "search_model": [
+        "events.NewsItem",
+        "department.Teacher",
+    ],
+    "topmenu_links": [
+        {"name": "Главная", "url": "admin:index"},
+        {"name": "Swagger API", "url": "/api/docs/", "new_window": True},
+        {"name": "Статус", "url": "/api/health/", "new_window": True},
+    ],
+    "show_sidebar": True,
+    "navigation_expanded": True,
+    "order_with_respect_to": [
+        "core",
+        "core.DepartmentInfo",
+        "core.FeedbackMessage",
+        "core.Partner",
+        "events",
+        "events.NewsItem",
+        "events.Event",
+        "events.NewsCategory",
+        "education",
+        "education.EducationalProgram",
+        "education.Discipline",
+        "education.Competence",
+        "education.AdmissionSection",
+        "education.AdmissionResource",
+        "education.StudentAnnouncement",
+        "education.StudentDocument",
+        "education.StudentResource",
+        "department",
+        "department.Teacher",
+        "science",
+        "science.StudentProject",
+        "science.ProjectCategory",
+        "auth",
+    ],
+    "icons": {
+        "auth": "fas fa-users-cog",
+        "auth.user": "fas fa-user",
+        "auth.group": "fas fa-users",
+        "core": "fas fa-university",
+        "core.departmentinfo": "fas fa-info-circle",
+        "core.partner": "fas fa-handshake",
+        "core.feedbackmessage": "fas fa-envelope",
+        "department": "fas fa-chalkboard-teacher",
+        "department.teacher": "fas fa-user-tie",
+        "education": "fas fa-graduation-cap",
+        "education.educationalprogram": "fas fa-book-open",
+        "education.discipline": "fas fa-book",
+        "education.competence": "fas fa-award",
+        "education.admissionsection": "fas fa-clipboard-list",
+        "education.admissionresource": "fas fa-link",
+        "education.studentdocument": "fas fa-file-pdf",
+        "education.studentannouncement": "fas fa-bullhorn",
+        "education.studentresource": "fas fa-laptop-code",
+        "events": "fas fa-calendar-alt",
+        "events.newsitem": "fas fa-newspaper",
+        "events.event": "fas fa-calendar-check",
+        "events.newscategory": "fas fa-tags",
+        "science": "fas fa-flask",
+        "science.studentproject": "fas fa-rocket",
+        "science.projectcategory": "fas fa-folder-open",
+    },
+    "default_icon_parents": "fas fa-folder",
+    "default_icon_children": "fas fa-circle",
+    "dashboard_counts": [
+        "core.feedbackmessage",
+        "events.newsitem",
+        "events.event",
+        "science.studentproject",
+        "department.teacher",
+        "education.educationalprogram",
+    ],
+    "custom_css": "core/admin/custom.css",
+    "custom_js": "core/admin/custom.js",
+    "changeform_format": "horizontal_tabs",
+    "show_theme_chooser": True,
+    "show_ui_builder": False,
+}
+
+JAZZMIN_UI_TWEAKS = {
+    "primary": "navy",
+    "navbar": "text-bg-navy",
+    "navbar_theme": "auto",
+    "sidebar": "bg-body-secondary",
+    "sidebar_theme": "dark",
+    "footer": "bg-body-tertiary",
+    "footer_theme": "auto",
+    "navbar_fixed": True,
+    "sidebar_nav_child_indent": True,
+    "actions_sticky_top": True,
+    "message_toasts": True,
+    "message_toasts_position": "bottom-end",
+    "default_theme_mode": "light",
+    "border_radius": "small",
+    "button_classes": {
+        "primary": "btn-primary",
+        "secondary": "btn-secondary",
+        "info": "btn-outline-primary",
+        "warning": "btn-warning",
+        "danger": "btn-danger",
+        "success": "btn-success",
+    },
+}
 # --- Почта (уведомления формы обратной связи) ---
 EMAIL_HOST = os.getenv("EMAIL_HOST", "")
 EMAIL_PORT = int(os.getenv("EMAIL_PORT", "465"))

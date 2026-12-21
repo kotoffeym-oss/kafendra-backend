@@ -5,21 +5,25 @@ from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
+from django.core import mail
 from django.core.cache import cache
 from django.core.management import call_command
-from django.test import TestCase, override_settings
+from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from apps.core.admin import FeedbackMessageAdmin
 from apps.core.management.commands.setup_roles import (
     CONTENT_APP_LABELS,
     EDITORS_GROUP_NAME,
 )
 from apps.core.models import DepartmentInfo, FeedbackMessage, Partner, PublishableModel
+from apps.core.pagination import StandardResultsSetPagination
 from apps.core.seed import seed_core
 from apps.department.models import Teacher
 from apps.education.models import EducationalProgram
@@ -76,6 +80,16 @@ class CoreSystemEndpointsTests(APITestCase):
         docs_response = self.client.get(reverse("swagger-ui"))
         self.assertEqual(schema_response.status_code, status.HTTP_200_OK)
         self.assertEqual(docs_response.status_code, status.HTTP_200_OK)
+
+
+class PaginationTests(TestCase):
+    def test_pagination_caps_page_size_at_max(self) -> None:
+        pagination = StandardResultsSetPagination()
+        factory = RequestFactory()
+        request = factory.get("/api/v1/department/teachers/", {"page_size": "999999"})
+        request.query_params = request.GET
+
+        self.assertEqual(pagination.get_page_size(request), 100)
 
 
 class CoreSeedTests(TestCase):
@@ -281,7 +295,8 @@ class SiteAPITests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(FeedbackMessage.objects.count(), 0)
 
-    def test_feedback_creates_record(self) -> None:
+    @override_settings(FEEDBACK_RECIPIENT_EMAIL="")
+    def test_feedback_creates_record_and_falls_back_to_department_email(self) -> None:
         payload = {
             "name": "Анна",
             "email": "anna@example.com",
@@ -292,14 +307,68 @@ class SiteAPITests(APITestCase):
         response = self.client.post(reverse("site-feedback"), payload, format="json")
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(FeedbackMessage.objects.count(), 1)
-        saved = FeedbackMessage.objects.first()
-        self.assertIsNotNone(saved)
-        self.assertEqual(saved.name, "Анна")
-        self.assertFalse(saved.is_processed)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["ise@vstu.ru"])
+        self.assertIn("Поступление", mail.outbox[0].subject)
+        self.assertIn("Анна", mail.outbox[0].body)
+
+    @override_settings(FEEDBACK_RECIPIENT_EMAIL="custom@vstu.ru")
+    def test_feedback_sends_to_configured_recipient(self) -> None:
+        payload = {
+            "name": "Олег",
+            "email": "oleg@example.com",
+            "topic": "study",
+            "message": "Вопрос по расписанию.",
+            "is_consent_given": True,
+        }
+        response = self.client.post(reverse("site-feedback"), payload, format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["custom@vstu.ru"])
+
+    @override_settings(FEEDBACK_RECIPIENT_EMAIL="custom@vstu.ru")
+    def test_feedback_returns_201_when_smtp_fails(self) -> None:
+        payload = {
+            "name": "Игорь",
+            "email": "igor@example.com",
+            "topic": "cooperation",
+            "message": "Хотим обсудить практику студентов.",
+            "is_consent_given": True,
+        }
+        with (
+            patch("apps.core.views.send_mail", side_effect=OSError("SMTP unavailable")),
+            self.assertLogs("apps.core.views", level="ERROR") as logs,
+        ):
+            response = self.client.post(reverse("site-feedback"), payload, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(FeedbackMessage.objects.count(), 1)
+        self.assertTrue(any("email-уведомление" in line for line in logs.output))
 
     def test_feedback_get_not_allowed(self) -> None:
         response = self.client.get(reverse("site-feedback"))
         self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+
+
+class CoreAdminTests(TestCase):
+    def test_feedback_csv_export_escapes_formulas_and_uses_bom(self) -> None:
+        FeedbackMessage.objects.create(
+            name="=CMD|' /C calc'!A0",
+            email="attacker@example.com",
+            topic=FeedbackMessage.Topic.OTHER,
+            message="+1+2",
+            is_consent_given=True,
+        )
+        model_admin = FeedbackMessageAdmin(FeedbackMessage, admin.site)
+        request = RequestFactory().post("/admin/core/feedbackmessage/")
+        response = model_admin.export_as_csv(request, FeedbackMessage.objects.all())
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn("text/csv", response["Content-Type"])
+        self.assertTrue(response.content.startswith(b"\xef\xbb\xbf"))
+        decoded = response.content.decode("utf-8-sig")
+        self.assertIn("'=CMD|' /C calc'!A0", decoded)
+        self.assertIn("'+1+2", decoded)
 
 
 class ManagementCommandsTests(TestCase):
@@ -363,5 +432,11 @@ class ManagementCommandsTests(TestCase):
 
         self.assertTrue(editor.has_perm("core.change_departmentinfo"))
         self.assertTrue(editor.has_perm("education.change_educationalprogram"))
+        self.assertTrue(editor.has_perm("events.view_newscategory"))
+        self.assertFalse(editor.has_perm("events.add_newscategory"))
+        self.assertFalse(editor.has_perm("events.delete_newscategory"))
+        self.assertTrue(editor.has_perm("science.view_projectcategory"))
+        self.assertFalse(editor.has_perm("science.add_projectcategory"))
+        self.assertFalse(editor.has_perm("science.delete_projectcategory"))
         self.assertFalse(editor.has_perm("auth.add_user"))
         self.assertFalse(editor.has_perm("auth.change_group"))
