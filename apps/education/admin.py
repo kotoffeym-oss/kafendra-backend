@@ -5,7 +5,6 @@ from .models import (
     Competence,
     Discipline,
     EducationalProgram,
-    StudentAnnouncement,
     StudentDocument,
     StudentResource,
 )
@@ -105,18 +104,10 @@ class StudentDocumentAdmin(admin.ModelAdmin):
     readonly_fields = ("created_at", "updated_at")
 
 
-@admin.register(StudentAnnouncement)
-class StudentAnnouncementAdmin(admin.ModelAdmin):
-    list_display = ("title", "is_pinned", "is_active", "created_at", "updated_at")
-    list_filter = ("is_pinned", "is_active")
-    search_fields = ("title", "content")
-    list_editable = ("is_pinned", "is_active")
-    readonly_fields = ("created_at", "updated_at")
-
-
 @admin.register(StudentResource)
 class StudentResourceAdmin(admin.ModelAdmin):
-    list_display = ("title", "category", "url", "updated_at")
+    list_display = ("title", "category", "url", "order", "updated_at")
     list_filter = ("category",)
     search_fields = ("title", "description", "url")
+    list_editable = ("order",)
     readonly_fields = ("created_at", "updated_at")

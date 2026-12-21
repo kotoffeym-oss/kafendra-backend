@@ -5,7 +5,6 @@ from .models import (
     Competence,
     Discipline,
     EducationalProgram,
-    StudentAnnouncement,
     StudentDocument,
     StudentResource,
 )
@@ -231,33 +230,6 @@ DOCUMENTS_DATA = (
     },
 )
 
-ANNOUNCEMENTS_DATA = (
-    {
-        "title": "Начался приём тем курсовых работ",
-        "content": (
-            "Студентам 2–3 курсов необходимо согласовать тему курсовой работы "
-            "с научным руководителем и передать заявку старосте группы."
-        ),
-        "is_pinned": True,
-    },
-    {
-        "title": "Консультации перед зачётной неделей",
-        "content": (
-            "График дополнительных консультаций преподавателей кафедры "
-            "доступен в расписании и на информационном стенде."
-        ),
-        "is_pinned": False,
-    },
-    {
-        "title": "Открыта регистрация на студенческий хакатон",
-        "content": (
-            "Команды от 2 до 4 человек могут подать заявку для участия "
-            "в отборочном туре кафедры по веб-разработке и анализу данных."
-        ),
-        "is_pinned": False,
-    },
-)
-
 RESOURCES_DATA = (
     {
         "title": "Личный кабинет",
@@ -327,16 +299,6 @@ def seed_education() -> None:
         elif existing.category != doc_data["category"]:
             existing.category = doc_data["category"]
             existing.save(update_fields=["category", "updated_at"])
-
-    for announcement in ANNOUNCEMENTS_DATA:
-        StudentAnnouncement.objects.update_or_create(
-            title=announcement["title"],
-            defaults={
-                "content": announcement["content"],
-                "is_pinned": announcement["is_pinned"],
-                "is_active": True,
-            },
-        )
 
     for student_resource in RESOURCES_DATA:
         StudentResource.objects.update_or_create(
