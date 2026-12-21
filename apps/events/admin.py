@@ -1,8 +1,7 @@
-from django.conf import settings
 from django.contrib import admin
 from django.utils import timezone
-from django.utils.html import format_html
 
+from apps.core.media import MediaAndPreviewAdminMixin
 from apps.core.models import PublishableModel
 
 from .models import Contest, Event, EventMedia, NewsCategory, NewsItem, NewsMedia
@@ -27,27 +26,6 @@ def _get_category(slug: str, default_name: str) -> NewsCategory:
     return category
 
 
-def _build_cover_preview(obj):
-    if obj and obj.cover:
-        return format_html(
-            '<img src="{}" style="max-height: 60px; border-radius: 4px;" />',
-            obj.cover.url,
-        )
-    return "—"
-
-
-def _build_preview_link(obj, path_prefix: str):
-    if not obj or not obj.pk or not obj.slug:
-        return "Сохраните запись для предпросмотра"
-    base_url = getattr(settings, "FRONTEND_URL", "http://localhost:5173").rstrip("/")
-    url = f"{base_url}/{path_prefix}/{obj.slug}?preview_token={obj.preview_token}"
-    return format_html(
-        '<a class="button" href="{}" target="_blank" rel="noopener noreferrer">'
-        "Открыть предпросмотр</a>",
-        url,
-    )
-
-
 class NewsMediaInline(admin.TabularInline):
     model = NewsMedia
     extra = 1
@@ -61,10 +39,13 @@ class EventMediaInline(admin.TabularInline):
 
 
 @admin.register(NewsItem)
-class NewsItemAdmin(admin.ModelAdmin):
+class NewsItemAdmin(MediaAndPreviewAdminMixin, admin.ModelAdmin):
+    image_field_name = "cover"
+    preview_url_path = "/news/{slug}"
+
     list_display = (
         "title",
-        "cover_preview",
+        "image_thumb",
         "status",
         "is_featured",
         "related_project",
@@ -74,7 +55,7 @@ class NewsItemAdmin(admin.ModelAdmin):
     search_fields = ("title", "excerpt", "content")
     prepopulated_fields = {"slug": ("title",)}
     exclude = ("category",)
-    readonly_fields = ("cover_preview", "preview_link", "preview_token")
+    readonly_fields = ("image_preview", "preview_link", "preview_token")
     inlines = (NewsMediaInline,)
     actions = (make_published,)
 
@@ -93,23 +74,18 @@ class NewsItemAdmin(admin.ModelAdmin):
             obj.category = _get_category("news", "Новости")
         super().save_model(request, obj, form, change)
 
-    @admin.display(description="Обложка")
-    def cover_preview(self, obj):
-        return _build_cover_preview(obj)
-
-    @admin.display(description="Предпросмотр")
-    def preview_link(self, obj):
-        return _build_preview_link(obj, "news")
-
 
 @admin.register(Contest)
-class ContestAdmin(admin.ModelAdmin):
-    list_display = ("title", "cover_preview", "status", "is_featured", "published_at")
+class ContestAdmin(MediaAndPreviewAdminMixin, admin.ModelAdmin):
+    image_field_name = "cover"
+    preview_url_path = "/news/{slug}"
+
+    list_display = ("title", "image_thumb", "status", "is_featured", "published_at")
     list_filter = ("status", "is_featured")
     search_fields = ("title", "excerpt", "content")
     prepopulated_fields = {"slug": ("title",)}
     exclude = ("category",)
-    readonly_fields = ("cover_preview", "preview_link", "preview_token")
+    readonly_fields = ("image_preview", "preview_link", "preview_token")
     inlines = (NewsMediaInline,)
     actions = (make_published,)
 
@@ -125,37 +101,24 @@ class ContestAdmin(admin.ModelAdmin):
         obj.category = _get_category("contests", "Конкурсы")
         super().save_model(request, obj, form, change)
 
-    @admin.display(description="Обложка")
-    def cover_preview(self, obj):
-        return _build_cover_preview(obj)
-
-    @admin.display(description="Предпросмотр")
-    def preview_link(self, obj):
-        return _build_preview_link(obj, "news")
-
 
 @admin.register(Event)
-class EventAdmin(admin.ModelAdmin):
-    list_display = ("title", "cover_preview", "status", "starts_at", "location")
+class EventAdmin(MediaAndPreviewAdminMixin, admin.ModelAdmin):
+    image_field_name = "cover"
+    preview_url_path = "/events/{slug}"
+
+    list_display = ("title", "image_thumb", "status", "starts_at", "location")
     list_filter = ("status",)
     search_fields = ("title", "description", "location")
     prepopulated_fields = {"slug": ("title",)}
     exclude = ("category",)
-    readonly_fields = ("cover_preview", "preview_link", "preview_token")
+    readonly_fields = ("image_preview", "preview_link", "preview_token")
     inlines = (EventMediaInline,)
     actions = (make_published,)
 
     def save_model(self, request, obj, form, change):
         obj.category = _get_category("events", "Мероприятия")
         super().save_model(request, obj, form, change)
-
-    @admin.display(description="Обложка")
-    def cover_preview(self, obj):
-        return _build_cover_preview(obj)
-
-    @admin.display(description="Предпросмотр")
-    def preview_link(self, obj):
-        return _build_preview_link(obj, "events")
 
 
 @admin.register(NewsCategory)

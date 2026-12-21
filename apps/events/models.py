@@ -1,6 +1,7 @@
 from django.core.exceptions import ValidationError
 from django.db import models
 
+from apps.core.media import validate_image_file
 from apps.core.models import PublishableModel
 
 
@@ -28,7 +29,9 @@ class NewsItem(PublishableModel):
         related_name="articles",
         verbose_name="Категория",
     )
-    cover = models.ImageField("Обложка", upload_to="events/news/", blank=True, null=True)
+    cover = models.ImageField(
+        "Обложка", upload_to="events/news/", blank=True, null=True, validators=[validate_image_file]
+    )
     excerpt = models.CharField("Короткий анонс (до 160 символов)", max_length=160, blank=True)
     content = models.TextField("Полный текст")
     is_featured = models.BooleanField("Показывать на главной", default=False)
@@ -66,7 +69,13 @@ class Event(PublishableModel):
     starts_at = models.DateTimeField("Время начала")
     ends_at = models.DateTimeField("Время окончания", blank=True, null=True)
     registration_url = models.URLField("Ссылка на регистрацию", blank=True)
-    cover = models.ImageField("Обложка", upload_to="events/covers/", blank=True, null=True)
+    cover = models.ImageField(
+        "Обложка",
+        upload_to="events/covers/",
+        blank=True,
+        null=True,
+        validators=[validate_image_file],
+    )
 
     class Meta:
         verbose_name = "Мероприятие"
@@ -96,6 +105,7 @@ class NewsMedia(models.Model):
         upload_to="events/gallery/",
         blank=True,
         null=True,
+        validators=[validate_image_file],
     )
     video_url = models.URLField(
         "Ссылка на видео (VK/Rutube/YouTube)",
@@ -133,6 +143,7 @@ class EventMedia(models.Model):
         upload_to="events/gallery/",
         blank=True,
         null=True,
+        validators=[validate_image_file],
     )
     video_url = models.URLField(
         "Ссылка на видео (VK/Rutube/YouTube)",
