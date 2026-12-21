@@ -1,19 +1,34 @@
+import io
+import tempfile
 import uuid
 from datetime import timedelta
 
 from django.contrib import admin
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, override_settings
 from django.utils import timezone
+from PIL import Image
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from apps.core.media import validate_image_file
 from apps.department.models import Teacher
 from apps.department.seed import seed_department
 
 from .admin import ProjectCategoryAdmin, StudentProjectAdmin
 from .models import ProjectCategory, ProjectMember, StudentProject
 from .seed import seed_science
+
+
+def _make_test_png(
+    name: str = "cover.png",
+    size: tuple[int, int] = (200, 200),
+) -> SimpleUploadedFile:
+    buffer = io.BytesIO()
+    Image.new("RGBA", size, color=(40, 120, 80, 180)).save(buffer, format="PNG")
+    return SimpleUploadedFile(name, buffer.getvalue(), content_type="image/png")
 
 
 class ScienceAPITests(APITestCase):
@@ -445,6 +460,112 @@ class ScienceAPITests(APITestCase):
     def test_project_category_admin_keeps_prepopulated_slug(self):
         category_admin = ProjectCategoryAdmin(ProjectCategory, admin.site)
         self.assertEqual(category_admin.prepopulated_fields, {"slug": ("name",)})
+
+
+class ScienceMediaTests(TestCase):
+    def setUp(self):
+        self.category = ProjectCategory.objects.create(name="Веб-проекты", slug="web-media")
+
+    def test_cover_field_has_validator_and_rejects_svg(self):
+        field = StudentProject._meta.get_field("cover")
+        self.assertIn(validate_image_file, field.validators)
+
+        project = StudentProject(
+            title="Проект с SVG",
+            slug="project-svg",
+            category=self.category,
+            year=2026,
+            short_description="Кратко",
+            cover=SimpleUploadedFile(
+                "evil.svg",
+                b"<svg xmlns='http://www.w3.org/2000/svg'></svg>",
+                content_type="image/svg+xml",
+            ),
+        )
+        with self.assertRaises(ValidationError) as ctx:
+            project.full_clean()
+        self.assertIn("cover", ctx.exception.message_dict)
+
+    def test_cover_converted_to_webp_resized_and_cleaned_up(self):
+        with (
+            tempfile.TemporaryDirectory() as media_dir,
+            override_settings(MEDIA_ROOT=media_dir),
+        ):
+            project = StudentProject.objects.create(
+                title="Проект с обложкой",
+                slug="project-media",
+                category=self.category,
+                year=2026,
+                short_description="Кратко",
+                cover=_make_test_png("first.png", size=(2000, 1000)),
+            )
+            first_name = project.cover.name
+            self.assertTrue(first_name.endswith(".webp"))
+            self.assertTrue(project.cover.storage.exists(first_name))
+
+            with project.cover.storage.open(first_name, "rb") as saved_file:
+                with Image.open(saved_file) as saved_img:
+                    self.assertEqual(saved_img.format, "WEBP")
+                    self.assertEqual(saved_img.mode, "RGBA")
+                    self.assertEqual(saved_img.size, (1600, 800))
+
+            project.title = "Обновлённое название"
+            project.save(update_fields=["title"])
+            project.refresh_from_db()
+            self.assertEqual(project.cover.name, first_name)
+            self.assertTrue(project.cover.storage.exists(first_name))
+
+            with self.captureOnCommitCallbacks(execute=True):
+                project.cover = _make_test_png("second.png")
+                project.save()
+
+            second_name = project.cover.name
+            self.assertNotEqual(first_name, second_name)
+            self.assertTrue(second_name.endswith(".webp"))
+            self.assertFalse(project.cover.storage.exists(first_name))
+            self.assertTrue(project.cover.storage.exists(second_name))
+
+            with self.captureOnCommitCallbacks(execute=True):
+                project.delete()
+
+            self.assertFalse(project.cover.storage.exists(second_name))
+
+    def test_admin_cover_and_preview_link_helpers(self):
+        admin_instance = StudentProjectAdmin(StudentProject, admin.site)
+        self.assertIn("image_thumb", admin_instance.list_display)
+        self.assertIn("preview_link", admin_instance.list_display)
+        self.assertIn("image_preview", admin_instance.readonly_fields)
+        self.assertIn("preview_link", admin_instance.readonly_fields)
+        self.assertEqual(admin_instance.list_display_links, ("title",))
+
+        unsaved = StudentProject(title="Новый", slug="unsaved-project")
+        self.assertEqual(admin_instance.preview_link(unsaved), "—")
+
+        with (
+            tempfile.TemporaryDirectory() as media_dir,
+            override_settings(MEDIA_ROOT=media_dir, FRONTEND_URL="https://example.com"),
+        ):
+            project = StudentProject.objects.create(
+                title="Черновик с обложкой",
+                slug="draft-with-cover",
+                category=self.category,
+                year=2026,
+                short_description="Кратко",
+                status=StudentProject.Status.DRAFT,
+                cover=_make_test_png("cover.png"),
+            )
+            self.assertIn("<img ", admin_instance.image_thumb(project))
+            self.assertIn(project.cover.url, admin_instance.image_preview(project))
+
+            link = admin_instance.preview_link(project)
+            expected_url = (
+                f"https://example.com/projects/{project.slug}?preview_token={project.preview_token}"
+            )
+            self.assertIn(expected_url, link)
+            self.assertIn('rel="noopener noreferrer"', link)
+
+            with override_settings(FRONTEND_URL=""):
+                self.assertEqual(admin_instance.preview_link(project), "—")
 
 
 class ScienceSeedTests(TestCase):

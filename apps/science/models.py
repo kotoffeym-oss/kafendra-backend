@@ -1,5 +1,6 @@
 from django.db import models
 
+from apps.core.media import validate_image_file
 from apps.core.models import PublishableModel
 
 
@@ -42,6 +43,7 @@ class StudentProject(PublishableModel):
         upload_to="science/projects/",
         blank=True,
         null=True,
+        validators=[validate_image_file],
     )
     repository_url = models.URLField("Ссылка на репозиторий", blank=True)
     demo_url = models.URLField("Ссылка на демо", blank=True)

@@ -1,15 +1,31 @@
+import io
 import tempfile
 
+from django.contrib import admin
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
+from PIL import Image
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from apps.core.media import validate_image_file
 from apps.education.models import Discipline, EducationalProgram
 from apps.education.seed import seed_education
 
+from .admin import TeacherAdmin
 from .models import Teacher
 from .seed import seed_department
+
+
+def _make_test_png(
+    name: str = "avatar.png",
+    size: tuple[int, int] = (200, 200),
+) -> SimpleUploadedFile:
+    buffer = io.BytesIO()
+    Image.new("RGBA", size, color=(20, 100, 200, 180)).save(buffer, format="PNG")
+    return SimpleUploadedFile(name, buffer.getvalue(), content_type="image/png")
 
 
 class TeacherAPITests(APITestCase):
@@ -244,6 +260,95 @@ class TeacherAPITests(APITestCase):
             {"full_name": "Новый", "slug": "new", "position": "Доцент"},
         )
         self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+
+
+class TeacherMediaTests(TestCase):
+    def test_photo_field_has_validator_and_rejects_svg(self):
+        field = Teacher._meta.get_field("photo")
+        self.assertIn(validate_image_file, field.validators)
+
+        teacher = Teacher(
+            full_name="Тестов Тест Тестович",
+            slug="testov-svg",
+            position="Доцент",
+            photo=SimpleUploadedFile(
+                "evil.svg",
+                b"<svg xmlns='http://www.w3.org/2000/svg'></svg>",
+                content_type="image/svg+xml",
+            ),
+        )
+        with self.assertRaises(ValidationError) as ctx:
+            teacher.full_clean()
+        self.assertIn("photo", ctx.exception.message_dict)
+
+    def test_photo_converted_to_webp_resized_and_cleaned_up(self):
+        with (
+            tempfile.TemporaryDirectory() as media_dir,
+            override_settings(MEDIA_ROOT=media_dir),
+        ):
+            teacher = Teacher.objects.create(
+                full_name="Тестов Медиа",
+                slug="testov-media",
+                position="Доцент",
+                photo=_make_test_png("first.png", size=(2000, 1000)),
+            )
+            first_name = teacher.photo.name
+            self.assertTrue(first_name.endswith(".webp"))
+            self.assertTrue(teacher.photo.storage.exists(first_name))
+
+            with teacher.photo.storage.open(first_name, "rb") as saved_file:
+                with Image.open(saved_file) as saved_img:
+                    self.assertEqual(saved_img.format, "WEBP")
+                    self.assertEqual(saved_img.mode, "RGBA")
+                    self.assertEqual(saved_img.size, (1600, 800))
+
+            teacher.position = "Профессор"
+            teacher.save(update_fields=["position"])
+            teacher.refresh_from_db()
+            self.assertEqual(teacher.photo.name, first_name)
+            self.assertTrue(teacher.photo.storage.exists(first_name))
+
+            with self.captureOnCommitCallbacks(execute=True):
+                teacher.photo = _make_test_png("second.png")
+                teacher.save()
+
+            second_name = teacher.photo.name
+            self.assertNotEqual(first_name, second_name)
+            self.assertTrue(second_name.endswith(".webp"))
+            self.assertFalse(teacher.photo.storage.exists(first_name))
+            self.assertTrue(teacher.photo.storage.exists(second_name))
+
+            with self.captureOnCommitCallbacks(execute=True):
+                teacher.delete()
+
+            self.assertFalse(teacher.photo.storage.exists(second_name))
+
+    def test_admin_photo_helpers(self):
+        admin_instance = TeacherAdmin(Teacher, admin.site)
+        self.assertIn("image_thumb", admin_instance.list_display)
+        self.assertIn("image_preview", admin_instance.readonly_fields)
+        self.assertEqual(admin_instance.list_display_links, ("full_name",))
+
+        without_photo = Teacher.objects.create(
+            full_name="Без Фото",
+            slug="bez-foto",
+            position="Ассистент",
+        )
+        self.assertEqual(admin_instance.image_thumb(without_photo), "—")
+        self.assertEqual(admin_instance.image_preview(without_photo), "—")
+
+        with (
+            tempfile.TemporaryDirectory() as media_dir,
+            override_settings(MEDIA_ROOT=media_dir),
+        ):
+            with_photo = Teacher.objects.create(
+                full_name="С Фото",
+                slug="s-foto",
+                position="Доцент",
+                photo=_make_test_png("avatar.png"),
+            )
+            self.assertIn("<img ", admin_instance.image_thumb(with_photo))
+            self.assertIn(with_photo.photo.url, admin_instance.image_preview(with_photo))
 
 
 class DepartmentSeedTests(TestCase):
