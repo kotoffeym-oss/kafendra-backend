@@ -246,7 +246,7 @@ class SiteSearchView(APIView):
         )
         teachers = _filter_cyrillic_icontains(
             Teacher.objects.filter(is_active=True),
-            ("full_name", "position", "academic_degree", "interests"),
+            ("full_name", "position", "academic_degree", "academic_title", "interests"),
             query,
         )
         news = _filter_cyrillic_icontains(

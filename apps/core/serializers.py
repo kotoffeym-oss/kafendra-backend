@@ -21,9 +21,22 @@ class PartnerSerializer(serializers.ModelSerializer):
 
 
 class DepartmentHeadSerializer(serializers.ModelSerializer):
+    gender_display = serializers.CharField(source="get_gender_display", read_only=True)
+
     class Meta:
         model = Teacher
-        fields = ("id", "full_name", "slug", "photo", "position", "academic_degree", "email")
+        fields = (
+            "id",
+            "full_name",
+            "slug",
+            "photo",
+            "position",
+            "academic_degree",
+            "academic_title",
+            "gender",
+            "gender_display",
+            "email",
+        )
 
 
 class SiteInfoSerializer(serializers.Serializer):
@@ -148,7 +161,15 @@ class SearchProgramSerializer(serializers.ModelSerializer):
 class SearchTeacherSerializer(serializers.ModelSerializer):
     class Meta:
         model = Teacher
-        fields = ("id", "full_name", "slug", "position", "academic_degree", "photo")
+        fields = (
+            "id",
+            "full_name",
+            "slug",
+            "position",
+            "academic_degree",
+            "academic_title",
+            "photo",
+        )
 
 
 class SearchNewsSerializer(serializers.ModelSerializer):

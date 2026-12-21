@@ -10,10 +10,13 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core import mail
 from django.core.cache import cache
+from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
+from PIL import Image
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -21,6 +24,12 @@ from apps.core.admin import FeedbackMessageAdmin
 from apps.core.management.commands.setup_roles import (
     CONTENT_APP_LABELS,
     EDITORS_GROUP_NAME,
+)
+from apps.core.media import (
+    MAX_IMAGE_SIZE_BYTES,
+    DraftPreviewAdminMixin,
+    ImageThumbnailAdminMixin,
+    validate_image_file,
 )
 from apps.core.models import DepartmentInfo, FeedbackMessage, Partner, PublishableModel
 from apps.core.pagination import StandardResultsSetPagination
@@ -113,7 +122,10 @@ class SiteAPITests(APITestCase):
             full_name="Скитер Наталья Николаевна",
             slug="skiter-natalia",
             position="Заведующий кафедрой",
-            academic_degree="д.э.н., доцент",
+            academic_degree="д.э.н.",
+            academic_title="профессор",
+            gender="female",
+            is_head=True,
             order=1,
             is_active=True,
         )
@@ -224,6 +236,9 @@ class SiteAPITests(APITestCase):
         self.assertEqual(data["email"], "ise@vstu.ru")
         self.assertEqual(data["secondary_email"], "ckumep@mail.ru")
         self.assertEqual(data["head"]["slug"], self.head_teacher.slug)
+        self.assertEqual(data["head"]["academic_title"], "профессор")
+        self.assertEqual(data["head"]["gender"], "female")
+        self.assertTrue(data["head"]["gender_display"])
         self.assertIsInstance(data["total_budget_places"], int)
         partner_names = [partner["name"] for partner in data["partners"]]
         self.assertNotIn("Неактивный партнёр", partner_names)
@@ -440,3 +455,102 @@ class ManagementCommandsTests(TestCase):
         self.assertFalse(editor.has_perm("science.delete_projectcategory"))
         self.assertFalse(editor.has_perm("auth.add_user"))
         self.assertFalse(editor.has_perm("auth.change_group"))
+
+
+def _make_image_bytes(
+    fmt: str = "PNG",
+    size: tuple[int, int] = (200, 100),
+    mode: str = "RGBA",
+) -> bytes:
+    buf = io.BytesIO()
+    color = (20, 60, 120, 128) if "A" in mode else (20, 60, 120)
+    Image.new(mode, size, color=color).save(buf, format=fmt)
+    return buf.getvalue()
+
+
+class CoreMediaTests(TestCase):
+    def test_validate_image_file_accepts_valid_png(self) -> None:
+        uploaded = SimpleUploadedFile(
+            "logo.png", _make_image_bytes("PNG"), content_type="image/png"
+        )
+        validate_image_file(uploaded)
+
+    def test_validate_image_file_blocks_svg_and_corrupted(self) -> None:
+        svg_ext = SimpleUploadedFile(
+            "icon.svg",
+            b"<svg xmlns='http://www.w3.org/2000/svg'></svg>",
+            content_type="image/png",
+        )
+        svg_disguised = SimpleUploadedFile(
+            "icon.png",
+            b'<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"></svg>',
+            content_type="image/png",
+        )
+        empty = SimpleUploadedFile("empty.png", b"", content_type="image/png")
+        broken = SimpleUploadedFile("broken.png", b"not-an-image", content_type="image/png")
+        oversized = SimpleUploadedFile(
+            "big.png", b"x" * (MAX_IMAGE_SIZE_BYTES + 1), content_type="image/png"
+        )
+
+        for bad_file in (svg_ext, svg_disguised, empty, broken, oversized):
+            with self.assertRaises(ValidationError):
+                validate_image_file(bad_file)
+
+    def test_partner_logo_optimizes_to_webp_keeps_alpha_and_cleans_old_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_media, override_settings(MEDIA_ROOT=tmp_media):
+            first_upload = SimpleUploadedFile(
+                "brand.png",
+                _make_image_bytes("PNG", size=(1200, 600), mode="RGBA"),
+                content_type="image/png",
+            )
+            partner = Partner.objects.create(name="WebP Партнёр", logo=first_upload)
+            first_name = partner.logo.name
+            self.assertTrue(first_name.endswith(".webp"))
+
+            with Image.open(partner.logo.path) as saved_img:
+                self.assertEqual(saved_img.format, "WEBP")
+                self.assertEqual(saved_img.mode, "RGBA")
+                self.assertLessEqual(saved_img.width, 800)
+
+            partner.name = "WebP Партнёр Обновлённый"
+            partner.save()
+            self.assertEqual(partner.logo.name, first_name)
+
+            second_upload = SimpleUploadedFile(
+                "brand2.jpg",
+                _make_image_bytes("JPEG", size=(400, 400), mode="RGB"),
+                content_type="image/jpeg",
+            )
+            with self.captureOnCommitCallbacks(execute=True):
+                partner.logo = second_upload
+                partner.save()
+
+            second_name = partner.logo.name
+            self.assertNotEqual(first_name, second_name)
+            self.assertFalse(partner.logo.storage.exists(first_name))
+            self.assertTrue(partner.logo.storage.exists(second_name))
+
+            storage = partner.logo.storage
+            with self.captureOnCommitCallbacks(execute=True):
+                partner.delete()
+            self.assertFalse(storage.exists(second_name))
+
+    @override_settings(FRONTEND_URL="https://ise.vstu.ru/")
+    def test_admin_mixins_render_safe_thumbnail_and_preview_link(self) -> None:
+        class DummyPreviewAdmin(DraftPreviewAdminMixin):
+            preview_url_path = "/news/{slug}"
+
+        dummy_obj = SimpleNamespace(pk=1, slug="новость-дня", preview_token="abc-123")
+        link_html = DummyPreviewAdmin().preview_link(dummy_obj)
+        self.assertIn("https://ise.vstu.ru/news/", link_html)
+        self.assertIn("?preview_token=abc-123", link_html)
+        self.assertIn('rel="noopener noreferrer"', link_html)
+
+        with override_settings(FRONTEND_URL=""):
+            self.assertEqual(DummyPreviewAdmin().preview_link(dummy_obj), "—")
+
+        class DummyThumbAdmin(ImageThumbnailAdminMixin):
+            image_field_name = "logo"
+
+        unsafe_obj = SimpleNamespace(logo=SimpleNamespace(name="x.webp", url="javascript:alert(1)"))
+        self.assertEqual(DummyThumbAdmin().image_thumb(unsafe_obj), "—")
