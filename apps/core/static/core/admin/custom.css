@@ -1,0 +1,8 @@
+/* Запрещаем перенос пунктов верхнего меню на две строки */
+.app-header .navbar-nav .nav-link {
+    white-space: nowrap;
+}
+
+.btn-group > .btn {
+    white-space: nowrap;
+}

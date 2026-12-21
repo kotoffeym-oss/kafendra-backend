@@ -1,5 +1,8 @@
+import logging
 from collections.abc import Iterable
 
+from django.conf import settings
+from django.core.mail import send_mail
 from django.db import DatabaseError, connection
 from django.db.models import Sum
 from django.utils import timezone
@@ -24,6 +27,8 @@ from apps.department.models import Teacher
 from apps.education.models import EducationalProgram
 from apps.events.models import Event, NewsItem
 from apps.science.models import StudentProject
+
+logger = logging.getLogger(__name__)
 
 SEARCH_LIMIT_PER_SECTION = 5
 
@@ -94,6 +99,18 @@ def _build_site_info_data() -> dict[str, object]:
         "partners": partners,
         "total_budget_places": total_budget_places,
     }
+
+
+def _get_feedback_recipients() -> list[str]:
+    raw = getattr(settings, "FEEDBACK_RECIPIENT_EMAIL", "") or ""
+    recipients = [addr.strip() for addr in raw.split(",") if addr.strip()]
+    if recipients:
+        return recipients
+
+    info = DepartmentInfo.objects.first()
+    if info and info.email:
+        return [info.email]
+    return []
 
 
 class HealthCheckView(APIView):
@@ -277,6 +294,29 @@ class FeedbackMessageCreateView(APIView):
         serializer = FeedbackMessageCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         feedback = serializer.save()
+
+        recipients = _get_feedback_recipients()
+        if recipients:
+            subject = f"[Сайт кафедры ИСЭ] Новое обращение: {feedback.get_topic_display()}"
+            body = (
+                f"Имя: {feedback.name}\n"
+                f"Email: {feedback.email}\n"
+                f"Тема: {feedback.get_topic_display()}\n\n"
+                f"Сообщение:\n{feedback.message}\n"
+            )
+            try:
+                send_mail(
+                    subject=subject,
+                    message=body,
+                    from_email=settings.DEFAULT_FROM_EMAIL,
+                    recipient_list=recipients,
+                    fail_silently=False,
+                )
+            except Exception:
+                logger.exception(
+                    "Не удалось отправить email-уведомление по обращению #%s",
+                    feedback.pk,
+                )
 
         return Response(
             FeedbackMessageCreateSerializer(feedback).data,

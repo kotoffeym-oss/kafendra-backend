@@ -1,12 +1,25 @@
+import csv
+
 from django.contrib import admin
 from django.db.models import QuerySet
-from django.http import HttpRequest
+from django.http import HttpRequest, HttpResponse
+from django.utils import timezone
+from django.utils.html import format_html
 
 from apps.core.models import DepartmentInfo, FeedbackMessage, Partner
 
 admin.site.site_header = "Кафедра ИСЭ ВолгГТУ — администрирование"
 admin.site.site_title = "Админка кафедры ИСЭ"
 admin.site.index_title = "Управление контентом сайта"
+
+CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _escape_csv_cell(value: object) -> str:
+    text = "" if value is None else str(value)
+    if text and text[0] in CSV_FORMULA_PREFIXES:
+        return f"'{text}"
+    return text
 
 
 @admin.register(DepartmentInfo)
@@ -46,11 +59,23 @@ class DepartmentInfoAdmin(admin.ModelAdmin):
 
 @admin.register(Partner)
 class PartnerAdmin(admin.ModelAdmin):
-    list_display = ("name", "url", "order", "is_active", "updated_at")
+    list_display = ("logo_preview", "name", "url", "order", "is_active", "updated_at")
+    list_display_links = ("logo_preview", "name")
     list_editable = ("order", "is_active")
     list_filter = ("is_active",)
     search_fields = ("name", "description")
-    readonly_fields = ("created_at", "updated_at")
+    readonly_fields = ("logo_preview", "created_at", "updated_at")
+
+    @admin.display(description="Логотип")
+    def logo_preview(self, obj: Partner) -> str:
+        if not obj.logo:
+            return "—"
+        return format_html(
+            '<img src="{}" alt="{}" style="max-height: 40px; max-width: 100px; '
+            'object-fit: contain;" />',
+            obj.logo.url,
+            obj.name,
+        )
 
 
 @admin.register(FeedbackMessage)
@@ -68,11 +93,51 @@ class FeedbackMessageAdmin(admin.ModelAdmin):
         "created_at",
         "updated_at",
     )
-    actions = ("mark_as_processed",)
+    actions = ("mark_as_processed", "export_as_csv")
 
     @admin.action(description="Отметить выбранные обращения как обработанные")
     def mark_as_processed(self, request: HttpRequest, queryset: QuerySet[FeedbackMessage]) -> None:
         queryset.update(is_processed=True)
+
+    @admin.action(description="Экспортировать выбранные обращения в CSV")
+    def export_as_csv(
+        self,
+        request: HttpRequest,
+        queryset: QuerySet[FeedbackMessage],
+    ) -> HttpResponse:
+        response = HttpResponse(content_type="text/csv; charset=utf-8-sig")
+        response["Content-Disposition"] = 'attachment; filename="feedback_messages.csv"'
+
+        writer = csv.writer(response, delimiter=";")
+        writer.writerow(
+            [
+                "ID",
+                "Дата создания",
+                "Имя",
+                "Email",
+                "Тема",
+                "Сообщение",
+                "Согласие ПДн",
+                "Обработано",
+            ]
+        )
+
+        for item in queryset.order_by("-created_at"):
+            created_local = timezone.localtime(item.created_at).strftime("%Y-%m-%d %H:%M:%S")
+            writer.writerow(
+                [
+                    item.pk,
+                    created_local,
+                    _escape_csv_cell(item.name),
+                    _escape_csv_cell(item.email),
+                    _escape_csv_cell(item.get_topic_display()),
+                    _escape_csv_cell(item.message),
+                    "Да" if item.is_consent_given else "Нет",
+                    "Да" if item.is_processed else "Нет",
+                ]
+            )
+
+        return response
 
     def has_add_permission(self, request: HttpRequest) -> bool:
         return False
