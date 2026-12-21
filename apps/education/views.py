@@ -6,7 +6,6 @@ from rest_framework.views import APIView
 
 from .models import (
     AdmissionResource,
-    AdmissionSection,
     EducationalProgram,
     StudentAnnouncement,
     StudentDocument,
@@ -59,14 +58,13 @@ class AdmissionView(APIView):
     @extend_schema(
         tags=["Образование"],
         summary="Материалы для абитуриентов",
-        description="Возвращает активные текстовые блоки (sections) и ссылки (resources).",
+        description="Возвращает активные ссылки для абитуриентов (resources).",
         responses=AdmissionResponseSerializer,
     )
     def get(self, request):
-        sections = AdmissionSection.objects.filter(is_active=True)
         resources = AdmissionResource.objects.filter(is_active=True)
         serializer = AdmissionResponseSerializer(
-            {"sections": sections, "resources": resources},
+            {"resources": resources},
             context={"request": request},
         )
         return Response(serializer.data)

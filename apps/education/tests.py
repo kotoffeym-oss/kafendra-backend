@@ -1,5 +1,7 @@
+import io
 import os
 import tempfile
+import zipfile
 
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -8,8 +10,8 @@ from rest_framework.test import APIClient
 
 from .models import (
     MAX_DOCUMENT_SIZE_BYTES,
+    OLE2_SIGNATURE,
     AdmissionResource,
-    AdmissionSection,
     Competence,
     Discipline,
     EducationalProgram,
@@ -17,8 +19,16 @@ from .models import (
     StudentDocument,
     StudentResource,
 )
-from .seed import seed_education
+from .seed import MINIMAL_PDF_BYTES, seed_education
 from .serializers import DisciplineSerializer
+
+
+def _make_ooxml_bytes(required_member: str) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("[Content_Types].xml", "<Types/>")
+        archive.writestr(required_member, "<root/>")
+    return buffer.getvalue()
 
 
 class EducationApiTests(TestCase):
@@ -138,14 +148,12 @@ class EducationApiTests(TestCase):
         response = self.client.post("/api/v1/education/programs/", {"title": "Test"})
         self.assertIn(response.status_code, (401, 403))
 
-    def test_admission_returns_active_sections_and_resources_ordered(self) -> None:
-        AdmissionSection.objects.create(title="Второй блок", content="Текст 2", order=2)
-        AdmissionSection.objects.create(title="Первый блок", content="Текст 1", order=1)
-        AdmissionSection.objects.create(
-            title="Скрытый блок", content="Текст", order=0, is_active=False
+    def test_admission_returns_active_resources_ordered(self) -> None:
+        AdmissionResource.objects.create(
+            title="Вторая ссылка", url="https://example.com/second", order=2
         )
         AdmissionResource.objects.create(
-            title="Приёмная комиссия", url="https://example.com/pk", order=1
+            title="Первая ссылка", url="https://example.com/first", order=1
         )
         AdmissionResource.objects.create(
             title="Скрытая ссылка",
@@ -156,17 +164,16 @@ class EducationApiTests(TestCase):
 
         response = self.client.get("/api/v1/education/admission/")
         self.assertEqual(response.status_code, 200)
-        section_titles = [item["title"] for item in response.data["sections"]]
+        self.assertNotIn("sections", response.data)
         resource_titles = [item["title"] for item in response.data["resources"]]
-        self.assertEqual(section_titles, ["Первый блок", "Второй блок"])
-        self.assertEqual(resource_titles, ["Приёмная комиссия"])
+        self.assertEqual(resource_titles, ["Первая ссылка", "Вторая ссылка"])
 
     def test_documents_api_and_file_validation(self) -> None:
         with tempfile.TemporaryDirectory() as media_dir:
             with override_settings(MEDIA_ROOT=media_dir):
                 valid_file = SimpleUploadedFile(
                     "schedule.pdf",
-                    b"%PDF-1.4 test content",
+                    MINIMAL_PDF_BYTES,
                     content_type="application/pdf",
                 )
                 doc = StudentDocument(
@@ -196,12 +203,196 @@ class EducationApiTests(TestCase):
                     category=StudentDocument.Category.OTHER,
                     file=SimpleUploadedFile(
                         "big.pdf",
-                        b"0" * (MAX_DOCUMENT_SIZE_BYTES + 1),
+                        MINIMAL_PDF_BYTES + b"0" * MAX_DOCUMENT_SIZE_BYTES,
                         content_type="application/pdf",
                     ),
                 )
                 with self.assertRaises(ValidationError):
                     oversized_doc.full_clean()
+
+    def test_document_rejects_spoofed_and_accepts_valid_formats(self) -> None:
+        docx_mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        xlsx_mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        pptx_mime = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+
+        zip_buffer = io.BytesIO()
+        with zipfile.ZipFile(zip_buffer, "w") as archive:
+            archive.writestr("notes.txt", "not an office file")
+        plain_zip_bytes = zip_buffer.getvalue()
+
+        invalid_files = [
+            SimpleUploadedFile(
+                "evil.pdf",
+                b"<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>",
+                content_type="application/pdf",
+            ),
+            SimpleUploadedFile(
+                "script.pdf",
+                b"<script>alert(1)</script>",
+                content_type="application/pdf",
+            ),
+            SimpleUploadedFile(
+                "truncated.pdf",
+                b"%PDF-1.4 no eof marker",
+                content_type="application/pdf",
+            ),
+            SimpleUploadedFile(
+                "svg_mime.pdf",
+                MINIMAL_PDF_BYTES,
+                content_type="image/svg+xml",
+            ),
+            SimpleUploadedFile(
+                "html_mime.pdf",
+                MINIMAL_PDF_BYTES,
+                content_type="text/html",
+            ),
+            SimpleUploadedFile("empty.pdf", b"", content_type="application/pdf"),
+            SimpleUploadedFile(
+                "fake.doc",
+                b"#!/bin/sh\necho pwned\n",
+                content_type="application/msword",
+            ),
+            SimpleUploadedFile(
+                "fake.xls",
+                b"<html>not excel</html>",
+                content_type="application/vnd.ms-excel",
+            ),
+            SimpleUploadedFile(
+                "fake.docx",
+                b"<script>alert(1)</script>",
+                content_type=docx_mime,
+            ),
+            SimpleUploadedFile(
+                "plain_zip.docx",
+                plain_zip_bytes,
+                content_type=docx_mime,
+            ),
+            SimpleUploadedFile(
+                "wrong_ooxml.docx",
+                _make_ooxml_bytes("xl/workbook.xml"),
+                content_type=docx_mime,
+            ),
+        ]
+        for uploaded in invalid_files:
+            with self.subTest(filename=uploaded.name):
+                doc = StudentDocument(
+                    title="Поддельный файл",
+                    category=StudentDocument.Category.OTHER,
+                    file=uploaded,
+                )
+                with self.assertRaises(ValidationError):
+                    doc.full_clean()
+
+        valid_files = [
+            SimpleUploadedFile("UPPER.PDF", MINIMAL_PDF_BYTES, content_type="application/pdf"),
+            SimpleUploadedFile(
+                "valid.doc",
+                OLE2_SIGNATURE + b"\x00" * 16,
+                content_type="application/msword",
+            ),
+            SimpleUploadedFile(
+                "valid.docx",
+                _make_ooxml_bytes("word/document.xml"),
+                content_type=docx_mime,
+            ),
+            SimpleUploadedFile(
+                "valid.xlsx",
+                _make_ooxml_bytes("xl/workbook.xml"),
+                content_type=xlsx_mime,
+            ),
+            SimpleUploadedFile(
+                "valid.pptx",
+                _make_ooxml_bytes("ppt/presentation.xml"),
+                content_type=pptx_mime,
+            ),
+        ]
+        for uploaded in valid_files:
+            with self.subTest(filename=uploaded.name):
+                doc = StudentDocument(
+                    title="Валидный файл",
+                    category=StudentDocument.Category.OTHER,
+                    file=uploaded,
+                )
+                doc.full_clean()
+
+    def test_document_replace_and_delete_cleanup(self) -> None:
+        with tempfile.TemporaryDirectory() as media_dir:
+            with override_settings(MEDIA_ROOT=media_dir):
+                doc = StudentDocument(
+                    title="Расписание v1",
+                    category=StudentDocument.Category.SCHEDULE,
+                    file=SimpleUploadedFile(
+                        "schedule_v1.pdf",
+                        MINIMAL_PDF_BYTES,
+                        content_type="application/pdf",
+                    ),
+                )
+                doc.full_clean()
+                doc.save()
+                first_path = doc.file.path
+                self.assertTrue(os.path.exists(first_path))
+
+                # Правка заголовка без замены файла не должна удалять документ.
+                doc.title = "Расписание v1 (ред.)"
+                doc.save()
+                self.assertTrue(os.path.exists(first_path))
+
+                # Замена на файл с другим именем удаляет старый файл с диска.
+                doc.file = SimpleUploadedFile(
+                    "schedule_v2.pdf",
+                    MINIMAL_PDF_BYTES,
+                    content_type="application/pdf",
+                )
+                doc.full_clean()
+                doc.save()
+                second_path = doc.file.path
+                self.assertFalse(os.path.exists(first_path))
+                self.assertTrue(os.path.exists(second_path))
+
+                # Замена на файл с тем же именем также удаляет предыдущий файл.
+                doc.file = SimpleUploadedFile(
+                    "schedule_v2.pdf",
+                    MINIMAL_PDF_BYTES,
+                    content_type="application/pdf",
+                )
+                doc.full_clean()
+                doc.save()
+                third_path = doc.file.path
+                self.assertNotEqual(third_path, second_path)
+                self.assertFalse(os.path.exists(second_path))
+                self.assertTrue(os.path.exists(third_path))
+
+                # Одиночное удаление записи удаляет файл.
+                doc.delete()
+                self.assertFalse(os.path.exists(third_path))
+
+                # Массовое удаление (как через чекбоксы в админке) тоже удаляет файлы.
+                doc2 = StudentDocument(
+                    title="Бланк 1",
+                    category=StudentDocument.Category.TEMPLATES,
+                    file=SimpleUploadedFile(
+                        "blank_1.pdf",
+                        MINIMAL_PDF_BYTES,
+                        content_type="application/pdf",
+                    ),
+                )
+                doc2.full_clean()
+                doc2.save()
+                doc3 = StudentDocument(
+                    title="Бланк 2",
+                    category=StudentDocument.Category.TEMPLATES,
+                    file=SimpleUploadedFile(
+                        "blank_2.pdf",
+                        MINIMAL_PDF_BYTES,
+                        content_type="application/pdf",
+                    ),
+                )
+                doc3.full_clean()
+                doc3.save()
+                path2, path3 = doc2.file.path, doc3.file.path
+                StudentDocument.objects.filter(pk__in=[doc2.pk, doc3.pk]).delete()
+                self.assertFalse(os.path.exists(path2))
+                self.assertFalse(os.path.exists(path3))
 
     def test_announcements_ordering_visibility_and_filter(self) -> None:
         regular = StudentAnnouncement.objects.create(
@@ -275,7 +466,6 @@ class EducationSeedTests(TestCase):
 
                 self.assertEqual(Discipline.objects.count(), 14)
                 self.assertEqual(Competence.objects.count(), 7)
-                self.assertEqual(AdmissionSection.objects.count(), 2)
                 self.assertEqual(AdmissionResource.objects.count(), 2)
                 welcome_exists = AdmissionResource.objects.filter(
                     url="https://welcome.vstu.ru/"

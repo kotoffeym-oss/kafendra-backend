@@ -3,7 +3,6 @@ from rest_framework import serializers
 
 from .models import (
     AdmissionResource,
-    AdmissionSection,
     Competence,
     Discipline,
     EducationalProgram,
@@ -65,12 +64,6 @@ class EducationalProgramDetailSerializer(EducationalProgramListSerializer):
         )
 
 
-class AdmissionSectionSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = AdmissionSection
-        fields = ("id", "title", "content", "order")
-
-
 class AdmissionResourceSerializer(serializers.ModelSerializer):
     class Meta:
         model = AdmissionResource
@@ -78,7 +71,6 @@ class AdmissionResourceSerializer(serializers.ModelSerializer):
 
 
 class AdmissionResponseSerializer(serializers.Serializer):
-    sections = AdmissionSectionSerializer(many=True)
     resources = AdmissionResourceSerializer(many=True)
 
 

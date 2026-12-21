@@ -2,7 +2,6 @@ from django.core.files.base import ContentFile
 
 from .models import (
     AdmissionResource,
-    AdmissionSection,
     Competence,
     Discipline,
     EducationalProgram,
@@ -302,16 +301,6 @@ def seed_education() -> None:
                 code=code,
                 defaults={"description": description},
             )
-
-    for section in ADMISSION_SECTIONS_DATA:
-        AdmissionSection.objects.update_or_create(
-            title=section["title"],
-            defaults={
-                "content": section["content"],
-                "order": section["order"],
-                "is_active": True,
-            },
-        )
 
     for resource in ADMISSION_RESOURCES_DATA:
         AdmissionResource.objects.update_or_create(
