@@ -18,6 +18,7 @@ class Teacher(TimeStampedModel):
     bio = models.TextField("Краткая биография", blank=True)
     interests = models.TextField("Профессиональные интересы", blank=True)
     order = models.PositiveIntegerField("Порядок сортировки", default=0)
+    is_head = models.BooleanField("Заведующий кафедрой", default=False)
     is_active = models.BooleanField("Активен", default=True)
     disciplines = models.ManyToManyField(
         "education.Discipline",
@@ -29,7 +30,7 @@ class Teacher(TimeStampedModel):
     class Meta:
         verbose_name = "Преподаватель"
         verbose_name_plural = "Преподаватели"
-        ordering = ["order", "full_name"]
+        ordering = ["-is_head", "order", "full_name"]
 
     def __str__(self) -> str:
         return self.full_name

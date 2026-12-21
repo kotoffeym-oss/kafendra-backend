@@ -10,17 +10,11 @@ from .serializers import TeacherDetailSerializer, TeacherListSerializer
     retrieve=extend_schema(summary="Карточка преподавателя", tags=["Кафедра"]),
 )
 class TeacherViewSet(viewsets.ReadOnlyModelViewSet):
-    queryset = Teacher.objects.filter(is_active=True)
+    queryset = Teacher.objects.filter(is_active=True).prefetch_related("disciplines__program")
     lookup_field = "slug"
     search_fields = ("full_name", "interests")
     ordering_fields = ("order", "full_name")
-    ordering = ("order", "full_name")
-
-    def get_queryset(self):
-        queryset = super().get_queryset()
-        if self.action == "retrieve":
-            return queryset.prefetch_related("disciplines__program")
-        return queryset
+    ordering = ("-is_head", "order", "full_name")
 
     def get_serializer_class(self):
         if self.action == "retrieve":
