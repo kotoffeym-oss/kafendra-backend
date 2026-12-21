@@ -7,8 +7,10 @@ DEMO_TEACHERS = (
         "slug": "skiter-natalia",
         "full_name": "Скитер Наталья Николаевна",
         "position": "Заведующая кафедрой",
-        "academic_degree": "д.э.н., доцент",
-        "email": "",
+        "academic_degree": "д.э.н.",
+        "academic_title": "профессор",
+        "gender": Teacher.Gender.FEMALE,
+        "email": "ise@vstu.ru",
         "bio": (
             "Заведующая кафедрой «Информационные системы в экономике» ВолгГТУ. "
             "Руководит образовательной и научной деятельностью кафедры."
@@ -22,7 +24,9 @@ DEMO_TEACHERS = (
         "slug": "sokolov-andrey",
         "full_name": "Соколов Андрей Викторович",
         "position": "Профессор",
-        "academic_degree": "д.т.н., профессор",
+        "academic_degree": "д.т.н.",
+        "academic_title": "профессор",
+        "gender": Teacher.Gender.MALE,
         "email": "sokolov@example.edu",
         "bio": (
             "Руководит научно-исследовательскими проектами кафедры в области "
@@ -37,7 +41,9 @@ DEMO_TEACHERS = (
         "slug": "morozova-elena",
         "full_name": "Морозова Елена Дмитриевна",
         "position": "Доцент",
-        "academic_degree": "к.э.н., доцент",
+        "academic_degree": "к.э.н.",
+        "academic_title": "доцент",
+        "gender": Teacher.Gender.FEMALE,
         "email": "morozova@example.edu",
         "bio": (
             "Ведёт курсы по анализу данных и прикладной статистике, "
@@ -53,6 +59,8 @@ DEMO_TEACHERS = (
         "full_name": "Ковалёв Дмитрий Сергеевич",
         "position": "Старший преподаватель",
         "academic_degree": "к.т.н.",
+        "academic_title": "",
+        "gender": Teacher.Gender.MALE,
         "email": "kovalev@example.edu",
         "bio": (
             "Специализируется на серверной разработке, проектировании баз данных "
@@ -68,6 +76,8 @@ DEMO_TEACHERS = (
         "full_name": "Новикова Ольга Павловна",
         "position": "Ассистент",
         "academic_degree": "",
+        "academic_title": "",
+        "gender": Teacher.Gender.FEMALE,
         "email": "novikova@example.edu",
         "bio": (
             "Проводит практические занятия по программированию и помогает "

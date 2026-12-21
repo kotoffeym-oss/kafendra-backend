@@ -21,6 +21,8 @@ class TeacherDisciplineSerializer(serializers.ModelSerializer):
 
 
 class TeacherShortSerializer(serializers.ModelSerializer):
+    gender_display = serializers.CharField(source="get_gender_display", read_only=True)
+
     class Meta:
         model = Teacher
         fields = (
@@ -29,11 +31,15 @@ class TeacherShortSerializer(serializers.ModelSerializer):
             "slug",
             "position",
             "academic_degree",
+            "academic_title",
+            "gender",
+            "gender_display",
             "photo",
         )
 
 
 class TeacherListSerializer(serializers.ModelSerializer):
+    gender_display = serializers.CharField(source="get_gender_display", read_only=True)
     disciplines = TeacherDisciplineSerializer(many=True, read_only=True)
 
     class Meta:
@@ -45,6 +51,9 @@ class TeacherListSerializer(serializers.ModelSerializer):
             "photo",
             "position",
             "academic_degree",
+            "academic_title",
+            "gender",
+            "gender_display",
             "interests",
             "is_head",
             "disciplines",
@@ -53,6 +62,7 @@ class TeacherListSerializer(serializers.ModelSerializer):
 
 
 class TeacherDetailSerializer(serializers.ModelSerializer):
+    gender_display = serializers.CharField(source="get_gender_display", read_only=True)
     disciplines = TeacherDisciplineSerializer(many=True, read_only=True)
 
     class Meta:
@@ -64,6 +74,9 @@ class TeacherDetailSerializer(serializers.ModelSerializer):
             "photo",
             "position",
             "academic_degree",
+            "academic_title",
+            "gender",
+            "gender_display",
             "email",
             "bio",
             "interests",

@@ -19,6 +19,8 @@ class TeacherAPITests(APITestCase):
             slug="ivanov-ivan",
             position="Профессор",
             academic_degree="д.т.н.",
+            academic_title="профессор",
+            gender=Teacher.Gender.MALE,
             email="ivanov@example.com",
             bio="Биография Иванова",
             interests="Нейросети, машинное обучение",
@@ -31,6 +33,8 @@ class TeacherAPITests(APITestCase):
             slug="petrov-petr",
             position="Доцент",
             academic_degree="к.т.н.",
+            academic_title="доцент",
+            gender=Teacher.Gender.MALE,
             email="petrov@example.com",
             bio="Биография Петрова",
             interests="Базы данных, SQL",
@@ -69,9 +73,13 @@ class TeacherAPITests(APITestCase):
             [self.andreev.slug, self.petrov.slug, self.ivanov.slug],
         )
 
-    def test_head_teacher_appears_first_regardless_of_order(self):
+    def test_head_teacher_appears_first_and_unsets_previous_head(self):
         self.ivanov.is_head = True
         self.ivanov.save(update_fields=["is_head"])
+
+        self.inactive.refresh_from_db()
+        self.assertFalse(self.inactive.is_head)
+        self.assertEqual(Teacher.objects.filter(is_head=True).count(), 1)
 
         response = self.client.get("/api/v1/department/teachers/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -82,11 +90,23 @@ class TeacherAPITests(APITestCase):
         )
         self.assertTrue(response.data["results"][0]["is_head"])
 
+    def test_saving_non_head_field_keeps_current_head(self):
+        self.ivanov.is_head = True
+        self.ivanov.save()
+
+        self.petrov.order = 10
+        self.petrov.save(update_fields=["order"])
+
+        self.ivanov.refresh_from_db()
+        self.assertTrue(self.ivanov.is_head)
+        self.assertEqual(Teacher.objects.filter(is_head=True).count(), 1)
+
     def test_list_serializer_fields(self):
         response = self.client.get("/api/v1/department/teachers/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
-        first = response.data["results"][0]
+        by_slug = {item["slug"]: item for item in response.data["results"]}
+        first = by_slug[self.ivanov.slug]
         self.assertEqual(
             set(first.keys()),
             {
@@ -96,13 +116,20 @@ class TeacherAPITests(APITestCase):
                 "photo",
                 "position",
                 "academic_degree",
+                "academic_title",
+                "gender",
+                "gender_display",
                 "interests",
                 "is_head",
                 "disciplines",
                 "order",
             },
         )
+        self.assertEqual(first["academic_title"], "профессор")
+        self.assertEqual(first["gender"], "male")
+        self.assertEqual(first["gender_display"], "Мужской")
         self.assertEqual(first["disciplines"], [])
+        self.assertEqual(by_slug[self.andreev.slug]["gender_display"], "")
 
     def test_detail_returns_full_fields(self):
         response = self.client.get(f"/api/v1/department/teachers/{self.ivanov.slug}/")
@@ -116,6 +143,9 @@ class TeacherAPITests(APITestCase):
                 "photo",
                 "position",
                 "academic_degree",
+                "academic_title",
+                "gender",
+                "gender_display",
                 "email",
                 "bio",
                 "interests",
@@ -128,6 +158,10 @@ class TeacherAPITests(APITestCase):
         )
         self.assertEqual(response.data["email"], "ivanov@example.com")
         self.assertEqual(response.data["bio"], "Биография Иванова")
+        self.assertEqual(response.data["academic_degree"], "д.т.н.")
+        self.assertEqual(response.data["academic_title"], "профессор")
+        self.assertEqual(response.data["gender"], "male")
+        self.assertEqual(response.data["gender_display"], "Мужской")
         self.assertFalse(response.data["is_head"])
         self.assertEqual(response.data["disciplines"], [])
 
@@ -229,5 +263,8 @@ class DepartmentSeedTests(TestCase):
         self.assertEqual(head.slug, "skiter-natalia")
         self.assertEqual(head.full_name, "Скитер Наталья Николаевна")
         self.assertEqual(head.position, "Заведующая кафедрой")
+        self.assertEqual(head.academic_degree, "д.э.н.")
+        self.assertEqual(head.academic_title, "профессор")
+        self.assertEqual(head.gender, Teacher.Gender.FEMALE)
         self.assertEqual(Teacher.objects.first().slug, "skiter-natalia")
         self.assertTrue(all(teacher.disciplines.exists() for teacher in Teacher.objects.all()))
