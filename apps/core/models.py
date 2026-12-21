@@ -3,6 +3,8 @@ import uuid
 from django.db import models
 from django.utils import timezone
 
+from apps.core.media import validate_image_file
+
 
 class TimeStampedModel(models.Model):
     created_at = models.DateTimeField("Создано", auto_now_add=True)
@@ -100,6 +102,7 @@ class Partner(TimeStampedModel):
         upload_to="core/partners/",
         blank=True,
         null=True,
+        validators=[validate_image_file],
     )
     url = models.URLField("Сайт партнёра", blank=True, default="")
     order = models.PositiveIntegerField("Порядок сортировки", default=0)

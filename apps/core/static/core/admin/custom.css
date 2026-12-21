@@ -6,3 +6,10 @@
 .btn-group > .btn {
     white-space: nowrap;
 }
+
+/* Выделяем кликабельные названия записей в списках админки */
+#result_list tbody th a {
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}

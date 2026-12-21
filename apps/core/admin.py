@@ -4,8 +4,8 @@ from django.contrib import admin
 from django.db.models import QuerySet
 from django.http import HttpRequest, HttpResponse
 from django.utils import timezone
-from django.utils.html import format_html
 
+from apps.core.media import ImageThumbnailAdminMixin
 from apps.core.models import DepartmentInfo, FeedbackMessage, Partner
 
 admin.site.site_header = "Кафедра ИСЭ ВолгГТУ — администрирование"
@@ -58,24 +58,14 @@ class DepartmentInfoAdmin(admin.ModelAdmin):
 
 
 @admin.register(Partner)
-class PartnerAdmin(admin.ModelAdmin):
-    list_display = ("logo_preview", "name", "url", "order", "is_active", "updated_at")
-    list_display_links = ("logo_preview", "name")
+class PartnerAdmin(ImageThumbnailAdminMixin, admin.ModelAdmin):
+    image_field_name = "logo"
+    list_display = ("image_thumb", "name", "url", "order", "is_active", "updated_at")
+    list_display_links = ("image_thumb", "name")
     list_editable = ("order", "is_active")
     list_filter = ("is_active",)
     search_fields = ("name", "description")
-    readonly_fields = ("logo_preview", "created_at", "updated_at")
-
-    @admin.display(description="Логотип")
-    def logo_preview(self, obj: Partner) -> str:
-        if not obj.logo:
-            return "—"
-        return format_html(
-            '<img src="{}" alt="{}" style="max-height: 40px; max-width: 100px; '
-            'object-fit: contain;" />',
-            obj.logo.url,
-            obj.name,
-        )
+    readonly_fields = ("image_preview", "created_at", "updated_at")
 
 
 @admin.register(FeedbackMessage)

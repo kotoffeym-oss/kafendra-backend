@@ -11,7 +11,7 @@ from rest_framework.test import APITestCase
 
 from apps.core.models import PublishableModel
 
-from .admin import ContestAdmin, EventAdmin, NewsItemAdmin, make_published
+from .admin import ContestAdmin, EventAdmin, NewsCategoryAdmin, NewsItemAdmin, make_published
 from .models import Contest, Event, EventMedia, NewsCategory, NewsItem, NewsMedia
 from .seed import seed_events
 
@@ -189,11 +189,35 @@ class EventsGalleryContestsTests(APITestCase):
         self.site = AdminSite()
         self.factory = RequestFactory()
 
-    def test_admin_does_not_register_news_category(self):
+    def test_admin_news_category_restricted_to_superuser(self):
         from django.contrib import admin
 
-        self.assertNotIn(NewsCategory, admin.site._registry)
         self.assertIn(Contest, admin.site._registry)
+        self.assertIn(NewsCategory, admin.site._registry)
+
+        cat_admin = NewsCategoryAdmin(NewsCategory, self.site)
+
+        staff_user = User.objects.create_user(
+            username="events_editor", password="StrongPassword123!", is_staff=True
+        )
+        staff_request = self.factory.get("/admin/events/newscategory/")
+        staff_request.user = staff_user
+        self.assertFalse(cat_admin.has_module_permission(staff_request))
+        self.assertFalse(cat_admin.has_view_permission(staff_request))
+        self.assertFalse(cat_admin.has_add_permission(staff_request))
+        self.assertFalse(cat_admin.has_change_permission(staff_request))
+        self.assertFalse(cat_admin.has_delete_permission(staff_request))
+
+        superuser = User.objects.create_superuser(
+            username="events_admin", password="StrongPassword123!"
+        )
+        super_request = self.factory.get("/admin/events/newscategory/")
+        super_request.user = superuser
+        self.assertTrue(cat_admin.has_module_permission(super_request))
+        self.assertTrue(cat_admin.has_view_permission(super_request))
+        self.assertTrue(cat_admin.has_add_permission(super_request))
+        self.assertTrue(cat_admin.has_change_permission(super_request))
+        self.assertTrue(cat_admin.has_delete_permission(super_request))
 
     def test_contest_and_news_admin_queryset_and_auto_category(self):
         news = NewsItem.objects.create(
