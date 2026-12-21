@@ -1,5 +1,6 @@
 from django.db import models, transaction
 
+from apps.core.media import validate_image_file
 from apps.core.models import TimeStampedModel
 
 
@@ -15,6 +16,7 @@ class Teacher(TimeStampedModel):
         upload_to="department/teachers/",
         blank=True,
         null=True,
+        validators=[validate_image_file],
     )
     position = models.CharField("Должность", max_length=255)
     academic_degree = models.CharField("Учёная степень", max_length=255, blank=True)

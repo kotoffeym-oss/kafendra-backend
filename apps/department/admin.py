@@ -1,11 +1,15 @@
 from django.contrib import admin
 
+from apps.core.media import ImageThumbnailAdminMixin
+
 from .models import Teacher
 
 
 @admin.register(Teacher)
-class TeacherAdmin(admin.ModelAdmin):
+class TeacherAdmin(ImageThumbnailAdminMixin, admin.ModelAdmin):
+    image_field_name = "photo"
     list_display = (
+        "image_thumb",
         "full_name",
         "position",
         "academic_degree",
@@ -15,6 +19,7 @@ class TeacherAdmin(admin.ModelAdmin):
         "order",
         "is_active",
     )
+    list_display_links = ("full_name",)
     list_filter = ("is_active", "is_head", "gender")
     search_fields = (
         "full_name",
@@ -27,7 +32,7 @@ class TeacherAdmin(admin.ModelAdmin):
     list_editable = ("order", "is_active")
     prepopulated_fields = {"slug": ("full_name",)}
     filter_horizontal = ("disciplines",)
-    readonly_fields = ("created_at", "updated_at")
+    readonly_fields = ("image_preview", "created_at", "updated_at")
     fieldsets = (
         (
             "Основная информация",
@@ -47,7 +52,7 @@ class TeacherAdmin(admin.ModelAdmin):
         ),
         (
             "Фотография",
-            {"fields": ("photo",)},
+            {"fields": ("photo", "image_preview")},
         ),
         (
             "Контакты и описание",

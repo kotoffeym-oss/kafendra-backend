@@ -1,6 +1,8 @@
 from django.contrib import admin
 from django.utils import timezone
 
+from apps.core.media import MediaAndPreviewAdminMixin
+
 from .models import ProjectCategory, ProjectMember, StudentProject
 
 
@@ -17,8 +19,11 @@ class ProjectMemberInline(admin.TabularInline):
 
 
 @admin.register(StudentProject)
-class StudentProjectAdmin(admin.ModelAdmin):
+class StudentProjectAdmin(MediaAndPreviewAdminMixin, admin.ModelAdmin):
+    image_field_name = "cover"
+    preview_url_path = "/projects/{slug}"
     list_display = (
+        "image_thumb",
         "title",
         "category",
         "year",
@@ -28,7 +33,9 @@ class StudentProjectAdmin(admin.ModelAdmin):
         "published_at",
         "is_featured",
         "is_visible_on_site",
+        "preview_link",
     )
+    list_display_links = ("title",)
     fieldsets = (
         (
             "Основная информация",
@@ -60,6 +67,7 @@ class StudentProjectAdmin(admin.ModelAdmin):
             {
                 "fields": (
                     "cover",
+                    "image_preview",
                     "repository_url",
                     "demo_url",
                 )
@@ -72,6 +80,7 @@ class StudentProjectAdmin(admin.ModelAdmin):
                     "status",
                     "published_at",
                     "preview_token",
+                    "preview_link",
                     "created_at",
                     "updated_at",
                 )
@@ -82,7 +91,13 @@ class StudentProjectAdmin(admin.ModelAdmin):
     search_fields = ("title", "short_description", "results", "tech_stack", "client")
     prepopulated_fields = {"slug": ("title",)}
     autocomplete_fields = ("supervisor",)
-    readonly_fields = ("preview_token", "created_at", "updated_at")
+    readonly_fields = (
+        "image_preview",
+        "preview_link",
+        "preview_token",
+        "created_at",
+        "updated_at",
+    )
     inlines = [ProjectMemberInline]
     actions = ["publish_selected"]
 
