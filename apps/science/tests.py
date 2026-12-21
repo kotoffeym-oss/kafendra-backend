@@ -11,7 +11,7 @@ from rest_framework.test import APITestCase
 from apps.department.models import Teacher
 from apps.department.seed import seed_department
 
-from .admin import StudentProjectAdmin
+from .admin import ProjectCategoryAdmin, StudentProjectAdmin
 from .models import ProjectCategory, ProjectMember, StudentProject
 from .seed import seed_science
 
@@ -230,7 +230,17 @@ class ScienceAPITests(APITestCase):
         )
         self.assertEqual(
             set(response.data["supervisor"].keys()),
-            {"id", "full_name", "slug", "position", "academic_degree", "photo"},
+            {
+                "id",
+                "full_name",
+                "slug",
+                "position",
+                "academic_degree",
+                "academic_title",
+                "gender",
+                "gender_display",
+                "photo",
+            },
         )
         self.assertEqual(
             [m["full_name"] for m in response.data["members"]],
@@ -431,6 +441,10 @@ class ScienceAPITests(APITestCase):
         self.assertEqual(future_draft.status, StudentProject.Status.PUBLISHED)
         self.assertEqual(future_draft.published_at, future_date)
         self.assertFalse(future_draft.is_published)
+
+    def test_project_category_admin_keeps_prepopulated_slug(self):
+        category_admin = ProjectCategoryAdmin(ProjectCategory, admin.site)
+        self.assertEqual(category_admin.prepopulated_fields, {"slug": ("name",)})
 
 
 class ScienceSeedTests(TestCase):
