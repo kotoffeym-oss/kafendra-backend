@@ -1,3 +1,4 @@
+from django.core.exceptions import ValidationError
 from django.db import models
 
 from apps.core.models import PublishableModel
@@ -31,6 +32,14 @@ class NewsItem(PublishableModel):
     excerpt = models.CharField("Короткий анонс (до 160 символов)", max_length=160, blank=True)
     content = models.TextField("Полный текст")
     is_featured = models.BooleanField("Показывать на главной", default=False)
+    related_project = models.ForeignKey(
+        "science.StudentProject",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="news_items",
+        verbose_name="Связанный студенческий проект",
+    )
 
     class Meta:
         verbose_name = "Новость"
@@ -66,3 +75,84 @@ class Event(PublishableModel):
 
     def __str__(self):
         return self.title
+
+
+class Contest(NewsItem):
+    class Meta:
+        proxy = True
+        verbose_name = "Конкурс"
+        verbose_name_plural = "Конкурсы"
+
+
+class NewsMedia(models.Model):
+    news_item = models.ForeignKey(
+        NewsItem,
+        on_delete=models.CASCADE,
+        related_name="media",
+        verbose_name="Новость / конкурс",
+    )
+    image = models.ImageField(
+        "Фотография",
+        upload_to="events/gallery/",
+        blank=True,
+        null=True,
+    )
+    video_url = models.URLField(
+        "Ссылка на видео (VK/Rutube/YouTube)",
+        blank=True,
+        default="",
+    )
+    caption = models.CharField("Подпись", max_length=255, blank=True, default="")
+    order = models.PositiveIntegerField("Порядок", default=0)
+
+    class Meta:
+        verbose_name = "Медиафайл новости"
+        verbose_name_plural = "Медиафайлы новости"
+        ordering = ["order", "id"]
+
+    def clean(self):
+        super().clean()
+        if not self.image and not self.video_url:
+            raise ValidationError("Укажите фотографию или ссылку на видео.")
+        if self.video_url and self.video_url.strip().lower().startswith("javascript:"):
+            raise ValidationError({"video_url": "Недопустимая ссылка на видео."})
+
+    def __str__(self):
+        return self.caption or f"Медиа #{self.pk}"
+
+
+class EventMedia(models.Model):
+    event = models.ForeignKey(
+        Event,
+        on_delete=models.CASCADE,
+        related_name="media",
+        verbose_name="Мероприятие",
+    )
+    image = models.ImageField(
+        "Фотография",
+        upload_to="events/gallery/",
+        blank=True,
+        null=True,
+    )
+    video_url = models.URLField(
+        "Ссылка на видео (VK/Rutube/YouTube)",
+        blank=True,
+        default="",
+    )
+    caption = models.CharField("Подпись", max_length=255, blank=True, default="")
+    order = models.PositiveIntegerField("Порядок", default=0)
+
+    class Meta:
+        verbose_name = "Медиафайл мероприятия"
+        verbose_name_plural = "Медиафайлы мероприятия"
+        ordering = ["order", "id"]
+
+    def clean(self):
+        super().clean()
+        if not self.image and not self.video_url:
+            raise ValidationError("Укажите фотографию или ссылку на видео.")
+        if self.video_url and self.video_url.strip().lower().startswith("javascript:"):
+            raise ValidationError({"video_url": "Недопустимая ссылка на видео."})
+
+    def __str__(self):
+        return self.caption or f"Медиа #{self.pk}"

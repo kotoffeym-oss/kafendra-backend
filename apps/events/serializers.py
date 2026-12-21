@@ -3,14 +3,33 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.core.models import PublishableModel
+from apps.science.models import StudentProject
 
-from .models import Event, NewsCategory, NewsItem
+from .models import Event, EventMedia, NewsCategory, NewsItem, NewsMedia
 
 
 class NewsCategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = NewsCategory
         fields = ("id", "name", "slug")
+
+
+class RelatedProjectSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = StudentProject
+        fields = ("id", "title", "slug")
+
+
+class NewsMediaSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = NewsMedia
+        fields = ("id", "image", "video_url", "caption", "order")
+
+
+class EventMediaSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = EventMedia
+        fields = ("id", "image", "video_url", "caption", "order")
 
 
 class NewsItemShortSerializer(serializers.ModelSerializer):
@@ -31,6 +50,8 @@ class NewsItemShortSerializer(serializers.ModelSerializer):
 
 
 class NewsItemListSerializer(NewsItemShortSerializer):
+    related_project = RelatedProjectSerializer(read_only=True, allow_null=True)
+
     class Meta(NewsItemShortSerializer.Meta):
         fields = (
             "id",
@@ -41,10 +62,13 @@ class NewsItemListSerializer(NewsItemShortSerializer):
             "cover",
             "published_at",
             "is_featured",
+            "related_project",
         )
 
 
 class NewsItemDetailSerializer(NewsItemShortSerializer):
+    related_project = RelatedProjectSerializer(read_only=True, allow_null=True)
+    media = NewsMediaSerializer(many=True, read_only=True)
     related = serializers.SerializerMethodField()
 
     class Meta(NewsItemShortSerializer.Meta):
@@ -58,6 +82,8 @@ class NewsItemDetailSerializer(NewsItemShortSerializer):
             "cover",
             "published_at",
             "is_featured",
+            "related_project",
+            "media",
             "related",
         )
 
@@ -78,6 +104,7 @@ class NewsItemDetailSerializer(NewsItemShortSerializer):
 
 class EventSerializer(serializers.ModelSerializer):
     category = NewsCategorySerializer(read_only=True)
+    media = EventMediaSerializer(many=True, read_only=True)
 
     class Meta:
         model = Event
@@ -93,4 +120,5 @@ class EventSerializer(serializers.ModelSerializer):
             "location",
             "registration_url",
             "published_at",
+            "media",
         )
