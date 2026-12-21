@@ -2,7 +2,6 @@ from django.contrib import admin
 
 from .models import (
     AdmissionResource,
-    AdmissionSection,
     Competence,
     Discipline,
     EducationalProgram,
@@ -86,15 +85,6 @@ class CompetenceAdmin(admin.ModelAdmin):
     list_filter = ("program",)
     search_fields = ("code", "description", "program__title")
     list_select_related = ("program",)
-    readonly_fields = ("created_at", "updated_at")
-
-
-@admin.register(AdmissionSection)
-class AdmissionSectionAdmin(admin.ModelAdmin):
-    list_display = ("title", "order", "is_active", "updated_at")
-    list_filter = ("is_active",)
-    search_fields = ("title", "content")
-    list_editable = ("order", "is_active")
     readonly_fields = ("created_at", "updated_at")
 
 
