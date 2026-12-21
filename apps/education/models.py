@@ -5,6 +5,7 @@ import zipfile
 from django.core.exceptions import ValidationError
 from django.core.validators import FileExtensionValidator, MaxValueValidator, MinValueValidator
 from django.db import models
+from django.db.models import Max
 from django.db.models.signals import post_delete, post_save, pre_save
 from django.dispatch import receiver
 
@@ -251,29 +252,28 @@ class StudentDocument(TimeStampedModel):
         ],
         help_text="Форматы: .pdf, .doc, .docx, .xls, .xlsx, .pptx (до 5 МБ)",
     )
+    order = models.PositiveIntegerField(
+        "Порядок сортировки",
+        default=0,
+        help_text=(
+            "Меньше число — выше в списке. "
+            "Если оставить 0 при создании, запись автоматически добавится в конец."
+        ),
+    )
 
     class Meta:
         verbose_name = "Документ для студентов"
         verbose_name_plural = "Документы для студентов"
-        ordering = ["category", "title"]
+        ordering = ["order", "created_at", "id"]
 
     def __str__(self) -> str:
         return self.title
 
-
-class StudentAnnouncement(TimeStampedModel):
-    title = models.CharField("Заголовок", max_length=255)
-    content = models.TextField("Текст объявления")
-    is_pinned = models.BooleanField("Закреплено", default=False, db_index=True)
-    is_active = models.BooleanField("Активно", default=True, db_index=True)
-
-    class Meta:
-        verbose_name = "Объявление для студентов"
-        verbose_name_plural = "Объявления для студентов"
-        ordering = ["-is_pinned", "-created_at"]
-
-    def __str__(self) -> str:
-        return self.title
+    def save(self, *args, **kwargs):
+        if self._state.adding and not self.order:
+            max_order = StudentDocument.objects.aggregate(max_order=Max("order"))["max_order"]
+            self.order = (max_order or 0) + 1
+        super().save(*args, **kwargs)
 
 
 class StudentResource(TimeStampedModel):
@@ -294,14 +294,28 @@ class StudentResource(TimeStampedModel):
         default=Category.OTHER,
         db_index=True,
     )
+    order = models.PositiveIntegerField(
+        "Порядок сортировки",
+        default=0,
+        help_text=(
+            "Меньше число — выше в списке. "
+            "Если оставить 0 при создании, запись автоматически добавится в конец."
+        ),
+    )
 
     class Meta:
         verbose_name = "Учебный ресурс"
         verbose_name_plural = "Учебные ресурсы"
-        ordering = ["category", "title"]
+        ordering = ["order", "created_at", "id"]
 
     def __str__(self) -> str:
         return self.title
+
+    def save(self, *args, **kwargs):
+        if self._state.adding and not self.order:
+            max_order = StudentResource.objects.aggregate(max_order=Max("order"))["max_order"]
+            self.order = (max_order or 0) + 1
+        super().save(*args, **kwargs)
 
 
 @receiver(pre_save, sender=StudentDocument)

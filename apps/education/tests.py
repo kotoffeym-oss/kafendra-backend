@@ -15,7 +15,6 @@ from .models import (
     Competence,
     Discipline,
     EducationalProgram,
-    StudentAnnouncement,
     StudentDocument,
     StudentResource,
 )
@@ -394,29 +393,6 @@ class EducationApiTests(TestCase):
                 self.assertFalse(os.path.exists(path2))
                 self.assertFalse(os.path.exists(path3))
 
-    def test_announcements_ordering_visibility_and_filter(self) -> None:
-        regular = StudentAnnouncement.objects.create(
-            title="Обычное объявление", content="Текст", is_pinned=False, is_active=True
-        )
-        pinned = StudentAnnouncement.objects.create(
-            title="Важное закреплённое", content="Текст", is_pinned=True, is_active=True
-        )
-        inactive = StudentAnnouncement.objects.create(
-            title="Скрытое", content="Текст", is_pinned=True, is_active=False
-        )
-
-        response = self.client.get("/api/v1/education/announcements/")
-        self.assertEqual(response.status_code, 200)
-        ids = [item["id"] for item in response.data["results"]]
-        self.assertEqual(ids, [pinned.id, regular.id])
-
-        pinned_response = self.client.get("/api/v1/education/announcements/?is_pinned=true")
-        self.assertEqual(pinned_response.data["count"], 1)
-        self.assertEqual(pinned_response.data["results"][0]["id"], pinned.id)
-
-        inactive_detail = self.client.get(f"/api/v1/education/announcements/{inactive.id}/")
-        self.assertEqual(inactive_detail.status_code, 404)
-
     def test_resources_filter_and_search(self) -> None:
         StudentResource.objects.create(
             title="СДО ВолГТУ",
@@ -472,8 +448,6 @@ class EducationSeedTests(TestCase):
                 ).exists()
                 self.assertTrue(welcome_exists)
                 self.assertEqual(StudentDocument.objects.count(), 2)
-                self.assertEqual(StudentAnnouncement.objects.count(), 3)
-                self.assertEqual(StudentAnnouncement.objects.filter(is_pinned=True).count(), 1)
                 self.assertEqual(StudentResource.objects.count(), 3)
 
                 docs_dir = os.path.join(media_dir, "education", "documents")
