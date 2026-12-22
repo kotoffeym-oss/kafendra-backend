@@ -24,7 +24,7 @@ def _escape_csv_cell(value: object) -> str:
 
 @admin.register(DepartmentInfo)
 class DepartmentInfoAdmin(admin.ModelAdmin):
-    list_display = ("name", "phone", "email", "updated_at")
+    list_display = ("name", "phone", "email", "feedback_email", "updated_at")
     readonly_fields = ("created_at", "updated_at")
     fieldsets = (
         ("Основное", {"fields": ("name", "short_name", "hero_subtitle", "about_text")}),
@@ -36,6 +36,7 @@ class DepartmentInfoAdmin(admin.ModelAdmin):
                     "phone",
                     "email",
                     "secondary_email",
+                    "feedback_email",
                     "map_url",
                     "university_url",
                 )

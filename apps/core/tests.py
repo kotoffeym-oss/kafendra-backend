@@ -341,6 +341,33 @@ class SiteAPITests(APITestCase):
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, ["custom@vstu.ru"])
 
+    @override_settings(FEEDBACK_RECIPIENT_EMAIL="env@vstu.ru")
+    def test_feedback_prefers_department_feedback_email(self) -> None:
+        info = DepartmentInfo.objects.get(pk=1)
+        info.feedback_email = "admin-feedback@vstu.ru"
+        info.save(update_fields=["feedback_email"])
+
+        payload = {
+            "name": "Мария",
+            "email": "maria@example.com",
+            "topic": "other",
+            "message": "Проверка приоритета почты из админки.",
+            "is_consent_given": True,
+        }
+        response = self.client.post(reverse("site-feedback"), payload, format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["admin-feedback@vstu.ru"])
+
+    def test_site_info_does_not_expose_feedback_email(self) -> None:
+        info = DepartmentInfo.objects.get(pk=1)
+        info.feedback_email = "private-feedback@vstu.ru"
+        info.save(update_fields=["feedback_email"])
+
+        response = self.client.get(reverse("site-info"))
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertNotIn("feedback_email", response.json())
+
     @override_settings(FEEDBACK_RECIPIENT_EMAIL="custom@vstu.ru")
     def test_feedback_returns_201_when_smtp_fails(self) -> None:
         payload = {
