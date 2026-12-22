@@ -5,11 +5,13 @@ from .views import (
     AdmissionView,
     EducationalProgramViewSet,
     StudentDocumentListView,
+    StudentAnnouncementViewSet,
     StudentResourceListView,
 )
 
 router = DefaultRouter()
 router.register("programs", EducationalProgramViewSet, basename="education-program")
+router.register("announcements", StudentAnnouncementViewSet, basename="education-announcement")
 
 urlpatterns = [
     path("admission/", AdmissionView.as_view(), name="education-admission"),

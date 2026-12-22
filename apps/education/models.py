@@ -276,6 +276,21 @@ class StudentDocument(TimeStampedModel):
         super().save(*args, **kwargs)
 
 
+class StudentAnnouncement(TimeStampedModel):
+    title = models.CharField("Заголовок", max_length=255)
+    content = models.TextField("Текст объявления")
+    is_pinned = models.BooleanField("Закреплено", default=False, db_index=True)
+    is_active = models.BooleanField("Активно", default=True, db_index=True)
+
+    class Meta:
+        verbose_name = "Объявление для студентов"
+        verbose_name_plural = "Объявления для студентов"
+        ordering = ["-is_pinned", "-created_at"]
+
+    def __str__(self) -> str:
+        return self.title
+
+
 class StudentResource(TimeStampedModel):
     class Category(models.TextChoices):
         LMS = "lms", "Учебные порталы и СДО"
