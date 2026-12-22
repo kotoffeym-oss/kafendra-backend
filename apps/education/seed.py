@@ -5,6 +5,7 @@ from .models import (
     Competence,
     Discipline,
     EducationalProgram,
+    ProgramProfession,
     StudentAnnouncement,
     StudentDocument,
     StudentResource,
@@ -279,6 +280,70 @@ RESOURCES_DATA = (
     },
 )
 
+PROFESSIONS_BY_PROGRAM = {
+    "09.03.03": (
+        {
+            "title": "Разработчик программного обеспечения",
+            "description": (
+                "Проектирует и пишет программы, проверяет их работу и устраняет ошибки. "
+                "После выпуска добавляет новые функции и поддерживает существующие."
+            ),
+            "icon": ProgramProfession.Icon.CODE,
+            "order": 1,
+        },
+        {
+            "title": "Веб-разработчик",
+            "description": (
+                "Создаёт и развивает сайты и веб-приложения: клиентскую и серверную "
+                "логику, API и интеграции с внешними сервисами."
+            ),
+            "icon": ProgramProfession.Icon.WEB,
+            "order": 2,
+        },
+        {
+            "title": "Разработчик мобильных приложений",
+            "description": (
+                "Проектирует и разрабатывает приложения для смартфонов и планшетов, "
+                "настраивает интерфейсы и обмен данными с сервером."
+            ),
+            "icon": ProgramProfession.Icon.MOBILE,
+            "order": 3,
+        },
+        {
+            "title": "Аналитик данных",
+            "description": (
+                "Собирает, очищает и анализирует данные, строит отчёты и модели, "
+                "помогая принимать обоснованные бизнес-решения."
+            ),
+            "icon": ProgramProfession.Icon.ANALYTICS,
+            "order": 4,
+        },
+        {
+            "title": "Специалист по базам данных и системам 1С",
+            "description": (
+                "Проектирует и администрирует базы данных, настраивает и дорабатывает "
+                "корпоративные системы учёта и автоматизации на платформе 1С."
+            ),
+            "icon": ProgramProfession.Icon.DATABASE,
+            "order": 5,
+        },
+    ),
+    "38.03.05": (
+        # Сюда добавь профессии из старого поля career_prospects
+        # программы «Бизнес-информатика» (38.03.05) в том же формате, например:
+        {
+            "title": "Бизнес-аналитик",
+            "description": (
+                "Анализирует бизнес-процессы компании, собирает требования и "
+                "переводит задачи бизнеса в понятные спецификации для IT-команды."
+            ),
+            "icon": ProgramProfession.Icon.BRIEFCASE,
+            "order": 1,
+        },
+        # ... скопируй этот словарь для остальных профессий из твоего career_prospects ...
+    ),
+}
+
 
 def seed_education() -> None:
     for prog_data in PROGRAMS_DATA:
@@ -347,3 +412,18 @@ def seed_education() -> None:
                 "category": student_resource["category"],
             },
         )
+
+    for code, professions in PROFESSIONS_BY_PROGRAM.items():
+        program = EducationalProgram.objects.filter(code=code).first()
+        if program is None:
+            continue
+        for profession in professions:
+            ProgramProfession.objects.update_or_create(
+                program=program,
+                title=profession["title"],
+                defaults={
+                    "description": profession["description"],
+                    "icon": profession["icon"],
+                    "order": profession["order"],
+                },
+            )
