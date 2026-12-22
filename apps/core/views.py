@@ -102,14 +102,17 @@ def _build_site_info_data() -> dict[str, object]:
 
 
 def _get_feedback_recipients() -> list[str]:
+    info = DepartmentInfo.objects.first()
+    if info and info.feedback_email:
+        return [info.feedback_email.strip()]
+
     raw = getattr(settings, "FEEDBACK_RECIPIENT_EMAIL", "") or ""
     recipients = [addr.strip() for addr in raw.split(",") if addr.strip()]
     if recipients:
         return recipients
 
-    info = DepartmentInfo.objects.first()
     if info and info.email:
-        return [info.email]
+        return [info.email.strip()]
     return []
 
 

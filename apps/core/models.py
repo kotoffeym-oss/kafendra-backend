@@ -81,6 +81,17 @@ class DepartmentInfo(TimeStampedModel):
     admission_url = models.URLField("Сайт приёмной комиссии", blank=True, default="")
     tiobe_note = models.TextField("Примечание по рейтингу TIOBE", blank=True, default="")
 
+    feedback_email = models.EmailField(
+        "Email для заявок с формы обратной связи",
+        blank=True,
+        default="",
+        help_text=(
+            "Куда отправлять уведомления с формы обратной связи. "
+            "Если оставить пустым — используется переменная окружения "
+            "FEEDBACK_RECIPIENT_EMAIL или основная почта кафедры."
+        ),
+    )
+
     class Meta:
         verbose_name = "Информация о кафедре"
         verbose_name_plural = "Информация о кафедре"
