@@ -1,12 +1,14 @@
 import csv
 
 from django.contrib import admin
+from django.contrib.admin.forms import AdminAuthenticationForm
 from django.contrib.auth.admin import GroupAdmin, UserAdmin
 from django.contrib.auth.models import Group, Permission, User
 from django.db.models import QuerySet
 from django.http import HttpRequest, HttpResponse
 from django.utils import timezone
 
+from apps.core.management.commands.setup_roles import EDITORS_GROUP_NAME
 from apps.core.media import ImageThumbnailAdminMixin
 from apps.core.models import DepartmentInfo, FeedbackMessage, Partner
 
@@ -162,12 +164,33 @@ class LocalizedPermissionsAdminMixin:
 
 
 class LocalizedUserAdmin(LocalizedPermissionsAdminMixin, UserAdmin):
-    pass
+    def save_model(self, request, obj, form, change) -> None:
+        if not change:
+            obj.is_staff = True
+        super().save_model(request, obj, form, change)
+
+    def save_related(self, request, form, formsets, change) -> None:
+        super().save_related(request, form, formsets, change)
+        if not change:
+            editors_group = Group.objects.filter(name=EDITORS_GROUP_NAME).first()
+            if editors_group is not None:
+                form.instance.groups.add(editors_group)
 
 
 class LocalizedGroupAdmin(LocalizedPermissionsAdminMixin, GroupAdmin):
     pass
 
+
+class CustomAdminAuthenticationForm(AdminAuthenticationForm):
+    error_messages = {
+        **AdminAuthenticationForm.error_messages,
+        "invalid_login": (
+            "Неверный логин или пароль, либо у учётной записи нет доступа к панели управления."
+        ),
+    }
+
+
+admin.site.login_form = CustomAdminAuthenticationForm
 
 if admin.site.is_registered(User):
     admin.site.unregister(User)
