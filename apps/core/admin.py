@@ -1,6 +1,8 @@
 import csv
 
 from django.contrib import admin
+from django.contrib.auth.admin import GroupAdmin, UserAdmin
+from django.contrib.auth.models import Group, Permission, User
 from django.db.models import QuerySet
 from django.http import HttpRequest, HttpResponse
 from django.utils import timezone
@@ -132,3 +134,45 @@ class FeedbackMessageAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request: HttpRequest) -> bool:
         return False
+
+
+PERMISSION_ACTION_LABELS: dict[str, str] = {
+    "add": "Добавление",
+    "change": "Изменение",
+    "delete": "Удаление",
+    "view": "Просмотр",
+}
+
+
+def _format_permission_label(permission: Permission) -> str:
+    action = permission.codename.split("_", 1)[0]
+    label = PERMISSION_ACTION_LABELS.get(action)
+    if label and permission.codename == f"{action}_{permission.content_type.model}":
+        return f"{permission.content_type} | {label}"
+    return str(permission)
+
+
+class LocalizedPermissionsAdminMixin:
+    def formfield_for_manytomany(self, db_field, request, **kwargs):
+        formfield = super().formfield_for_manytomany(db_field, request, **kwargs)
+        if db_field.name in ("user_permissions", "permissions") and formfield is not None:
+            formfield.queryset = formfield.queryset.select_related("content_type")
+            formfield.label_from_instance = _format_permission_label
+        return formfield
+
+
+class LocalizedUserAdmin(LocalizedPermissionsAdminMixin, UserAdmin):
+    pass
+
+
+class LocalizedGroupAdmin(LocalizedPermissionsAdminMixin, GroupAdmin):
+    pass
+
+
+if admin.site.is_registered(User):
+    admin.site.unregister(User)
+admin.site.register(User, LocalizedUserAdmin)
+
+if admin.site.is_registered(Group):
+    admin.site.unregister(Group)
+admin.site.register(Group, LocalizedGroupAdmin)
