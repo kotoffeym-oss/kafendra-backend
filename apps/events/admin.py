@@ -56,6 +56,7 @@ class NewsItemAdmin(MediaAndPreviewAdminMixin, admin.ModelAdmin):
     prepopulated_fields = {"slug": ("title",)}
     exclude = ("category",)
     readonly_fields = ("image_preview", "preview_link", "preview_token")
+    autocomplete_fields = ("related_project",)
     inlines = (NewsMediaInline,)
     actions = (make_published,)
 
@@ -86,6 +87,7 @@ class ContestAdmin(MediaAndPreviewAdminMixin, admin.ModelAdmin):
     prepopulated_fields = {"slug": ("title",)}
     exclude = ("category",)
     readonly_fields = ("image_preview", "preview_link", "preview_token")
+    autocomplete_fields = ("related_project",)
     inlines = (NewsMediaInline,)
     actions = (make_published,)
 
