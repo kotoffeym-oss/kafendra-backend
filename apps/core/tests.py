@@ -7,12 +7,13 @@ from unittest.mock import MagicMock, patch
 
 from django.contrib import admin
 from django.contrib.auth import get_user_model
-from django.contrib.auth.models import Group
+from django.contrib.auth.models import Group, Permission, User
 from django.core import mail
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
+from django.db.models import ManyToManyField
 from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -411,6 +412,27 @@ class CoreAdminTests(TestCase):
         decoded = response.content.decode("utf-8-sig")
         self.assertIn("'=CMD|' /C calc'!A0", decoded)
         self.assertIn("'+1+2", decoded)
+
+    def test_admin_permission_labels_are_localized_to_russian(self) -> None:
+        perm = Permission.objects.select_related("content_type").get(codename="add_group")
+        request = RequestFactory().get("/admin/auth/user/add/")
+        request.user = User(username="admin", is_superuser=True, is_active=True, is_staff=True)
+
+        user_perm_field = User._meta.get_field("user_permissions")
+        assert isinstance(user_perm_field, ManyToManyField)
+        user_admin = admin.site._registry[User]
+        user_field = user_admin.formfield_for_manytomany(user_perm_field, request)
+        assert user_field is not None
+        label = user_field.label_from_instance(perm)
+        self.assertIn("Добавление", label)
+        self.assertNotIn("Can add", label)
+
+        group_perm_field = Group._meta.get_field("permissions")
+        assert isinstance(group_perm_field, ManyToManyField)
+        group_admin = admin.site._registry[Group]
+        group_field = group_admin.formfield_for_manytomany(group_perm_field, request)
+        assert group_field is not None
+        self.assertEqual(group_field.label_from_instance(perm), label)
 
 
 class ManagementCommandsTests(TestCase):
