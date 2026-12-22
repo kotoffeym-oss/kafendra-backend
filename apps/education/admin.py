@@ -98,7 +98,8 @@ class AdmissionResourceAdmin(admin.ModelAdmin):
 
 @admin.register(StudentDocument)
 class StudentDocumentAdmin(admin.ModelAdmin):
-    list_display = ("title", "category", "file", "updated_at")
+    list_display = ("title", "category", "file", "order", "updated_at")
+    list_editable = ("order",)
     list_filter = ("category",)
     search_fields = ("title",)
     readonly_fields = ("created_at", "updated_at")
