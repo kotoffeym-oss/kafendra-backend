@@ -6,6 +6,7 @@ from .models import (
     Competence,
     Discipline,
     EducationalProgram,
+    StudentAnnouncement,
     StudentDocument,
     StudentResource,
 )
@@ -87,6 +88,19 @@ class StudentDocumentSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
             "order",
+        )
+
+
+class StudentAnnouncementSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = StudentAnnouncement
+        fields = (
+            "id",
+            "title",
+            "content",
+            "is_pinned",
+            "created_at",
+            "updated_at",
         )
 
 

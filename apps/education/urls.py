@@ -4,12 +4,14 @@ from rest_framework.routers import DefaultRouter
 from .views import (
     AdmissionView,
     EducationalProgramViewSet,
+    StudentAnnouncementViewSet,
     StudentDocumentListView,
     StudentResourceListView,
 )
 
 router = DefaultRouter()
 router.register("programs", EducationalProgramViewSet, basename="education-program")
+router.register("announcements", StudentAnnouncementViewSet, basename="education-announcement")
 
 urlpatterns = [
     path("admission/", AdmissionView.as_view(), name="education-admission"),
