@@ -4,8 +4,8 @@ from rest_framework.routers import DefaultRouter
 from .views import (
     AdmissionView,
     EducationalProgramViewSet,
-    StudentDocumentListView,
     StudentAnnouncementViewSet,
+    StudentDocumentListView,
     StudentResourceListView,
 )
 
