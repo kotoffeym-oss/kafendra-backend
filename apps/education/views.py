@@ -45,7 +45,7 @@ class EducationalProgramViewSet(viewsets.ReadOnlyModelViewSet):
     def get_queryset(self):
         qs = super().get_queryset()
         if self.action == "retrieve":
-            return qs.prefetch_related("disciplines", "competences")
+            return qs.prefetch_related("disciplines", "competences", "professions")
         return qs
 
     def get_serializer_class(self):

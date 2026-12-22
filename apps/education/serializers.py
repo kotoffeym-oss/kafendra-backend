@@ -6,6 +6,7 @@ from .models import (
     Competence,
     Discipline,
     EducationalProgram,
+    ProgramProfession,
     StudentAnnouncement,
     StudentDocument,
     StudentResource,
@@ -49,9 +50,16 @@ class EducationalProgramListSerializer(serializers.ModelSerializer):
         )
 
 
+class ProgramProfessionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ProgramProfession
+        fields = ("id", "title", "description", "icon", "order")
+
+
 class EducationalProgramDetailSerializer(EducationalProgramListSerializer):
     disciplines = DisciplineSerializer(many=True, read_only=True)
     competences = CompetenceSerializer(many=True, read_only=True)
+    professions = ProgramProfessionSerializer(many=True, read_only=True)
 
     class Meta(EducationalProgramListSerializer.Meta):
         fields = EducationalProgramListSerializer.Meta.fields + (
@@ -59,6 +67,7 @@ class EducationalProgramDetailSerializer(EducationalProgramListSerializer):
             "career_prospects",
             "disciplines",
             "competences",
+            "professions",
             "created_at",
             "updated_at",
         )

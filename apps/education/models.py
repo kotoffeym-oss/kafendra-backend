@@ -162,6 +162,41 @@ class EducationalProgram(TimeStampedModel):
         return f"{self.code} {self.title} ({self.get_degree_display()})"
 
 
+class ProgramProfession(models.Model):
+    class Icon(models.TextChoices):
+        CODE = "code", "Код / разработка"
+        WEB = "web", "Веб / экран"
+        MOBILE = "mobile", "Мобильная разработка"
+        ANALYTICS = "analytics", "Аналитика / графики"
+        DATABASE = "database", "Базы данных / 1С"
+        BRIEFCASE = "briefcase", "Бизнес / управление"
+
+    program = models.ForeignKey(
+        EducationalProgram,
+        on_delete=models.CASCADE,
+        related_name="professions",
+        verbose_name="Образовательная программа",
+    )
+    title = models.CharField("Название профессии", max_length=200)
+    description = models.TextField("Описание")
+    icon = models.CharField(
+        "Иконка",
+        max_length=32,
+        choices=Icon.choices,
+        blank=True,
+        default="",
+    )
+    order = models.PositiveIntegerField("Порядок сортировки", default=0)
+
+    class Meta:
+        ordering = ["order", "id"]
+        verbose_name = "Профессия"
+        verbose_name_plural = "Профессии"
+
+    def __str__(self) -> str:
+        return f"{self.title} ({self.program})"
+
+
 class Discipline(TimeStampedModel):
     program = models.ForeignKey(
         EducationalProgram,

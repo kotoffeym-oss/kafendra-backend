@@ -1,10 +1,13 @@
+from django import forms
 from django.contrib import admin
+from django.db import models
 
 from .models import (
     AdmissionResource,
     Competence,
     Discipline,
     EducationalProgram,
+    ProgramProfession,
     StudentAnnouncement,
     StudentDocument,
     StudentResource,
@@ -21,6 +24,15 @@ class CompetenceInline(admin.TabularInline):
     model = Competence
     extra = 1
     fields = ("code", "description")
+
+
+class ProgramProfessionInline(admin.TabularInline):
+    model = ProgramProfession
+    extra = 0
+    fields = ("title", "icon", "description", "order")
+    formfield_overrides = {
+        models.TextField: {"widget": forms.Textarea(attrs={"rows": 2, "cols": 45})}
+    }
 
 
 @admin.register(EducationalProgram)
@@ -52,7 +64,6 @@ class EducationalProgramAdmin(admin.ModelAdmin):
             {
                 "fields": (
                     "description",
-                    "career_prospects",
                     "study_form",
                     "duration",
                     "budget_places",
@@ -67,7 +78,7 @@ class EducationalProgramAdmin(admin.ModelAdmin):
             },
         ),
     )
-    inlines = (DisciplineInline, CompetenceInline)
+    inlines = (DisciplineInline, CompetenceInline, ProgramProfessionInline)
 
 
 @admin.register(Discipline)

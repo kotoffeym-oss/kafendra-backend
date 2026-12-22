@@ -3,6 +3,7 @@ import os
 import tempfile
 import zipfile
 
+from django.contrib import admin
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
@@ -15,6 +16,7 @@ from .models import (
     Competence,
     Discipline,
     EducationalProgram,
+    ProgramProfession,
     StudentAnnouncement,
     StudentDocument,
     StudentResource,
@@ -132,6 +134,40 @@ class EducationApiTests(TestCase):
             f"/api/v1/education/programs/{self.inactive_program.slug}/"
         )
         self.assertEqual(inactive_response.status_code, 404)
+
+    def test_program_professions_ordering_and_empty_icon(self) -> None:
+        second = ProgramProfession.objects.create(
+            program=self.bachelor,
+            title="Аналитик данных",
+            description="Описание 2",
+            icon="",
+            order=2,
+        )
+        first = ProgramProfession.objects.create(
+            program=self.bachelor,
+            title="Разработчик ПО",
+            description="Описание 1",
+            icon=ProgramProfession.Icon.CODE,
+            order=1,
+        )
+
+        response = self.client.get(f"/api/v1/education/programs/{self.bachelor.slug}/")
+        self.assertEqual(response.status_code, 200)
+        professions = response.data["professions"]
+        self.assertEqual([item["id"] for item in professions], [first.id, second.id])
+        self.assertEqual(professions[0]["icon"], "code")
+        self.assertEqual(professions[1]["icon"], "")
+
+    def test_program_admin_hides_career_prospects(self) -> None:
+        model_admin = admin.site._registry[EducationalProgram]
+        admin_fields: list[str] = []
+        for _, options in model_admin.fieldsets or ():
+            for field in options.get("fields", ()):
+                if isinstance(field, (list, tuple)):
+                    admin_fields.extend(field)
+                else:
+                    admin_fields.append(field)
+        self.assertNotIn("career_prospects", admin_fields)
 
     def test_discipline_course_calculation(self) -> None:
         expected = {1: 1, 2: 1, 3: 2, 4: 2, 5: 3, 6: 3, 7: 4, 8: 4}
@@ -475,6 +511,10 @@ class EducationSeedTests(TestCase):
                 self.assertEqual(StudentAnnouncement.objects.count(), 3)
                 self.assertEqual(StudentAnnouncement.objects.filter(is_pinned=True).count(), 1)
                 self.assertEqual(StudentResource.objects.count(), 3)
+                self.assertEqual(
+                    ProgramProfession.objects.filter(program__code="09.03.03").count(),
+                    5,
+                )
 
                 docs_dir = os.path.join(media_dir, "education", "documents")
                 self.assertEqual(len(os.listdir(docs_dir)), 2)
