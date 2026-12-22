@@ -478,8 +478,9 @@ class ManagementCommandsTests(TestCase):
         self.assertFalse(editor.has_perm("events.add_newscategory"))
         self.assertFalse(editor.has_perm("events.delete_newscategory"))
         self.assertTrue(editor.has_perm("science.view_projectcategory"))
-        self.assertFalse(editor.has_perm("science.add_projectcategory"))
-        self.assertFalse(editor.has_perm("science.delete_projectcategory"))
+        self.assertTrue(editor.has_perm("science.add_projectcategory"))
+        self.assertTrue(editor.has_perm("science.change_projectcategory"))
+        self.assertTrue(editor.has_perm("science.delete_projectcategory"))
         self.assertFalse(editor.has_perm("auth.add_user"))
         self.assertFalse(editor.has_perm("auth.change_group"))
 
