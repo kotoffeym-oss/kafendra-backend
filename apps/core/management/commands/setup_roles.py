@@ -5,10 +5,7 @@ from django.db.models import Q
 
 EDITORS_GROUP_NAME = "Редакторы кафедры"
 CONTENT_APP_LABELS = ("core", "department", "education", "events", "science")
-RESTRICTED_CATEGORY_MODELS = (
-    ("events", "newscategory"),
-    ("science", "projectcategory"),
-)
+RESTRICTED_CATEGORY_MODELS = (("events", "newscategory"),)
 
 
 class Command(BaseCommand):
