@@ -50,7 +50,7 @@ class NewsItemShortSerializer(serializers.ModelSerializer):
 
 
 class NewsItemListSerializer(NewsItemShortSerializer):
-    related_project = RelatedProjectSerializer(read_only=True, allow_null=True)
+    related_project = serializers.SerializerMethodField()
 
     class Meta(NewsItemShortSerializer.Meta):
         fields = (
@@ -65,9 +65,15 @@ class NewsItemListSerializer(NewsItemShortSerializer):
             "related_project",
         )
 
+    @extend_schema_field(RelatedProjectSerializer(allow_null=True))
+    def get_related_project(self, obj):
+        if obj.related_project is not None and obj.related_project.is_published:
+            return RelatedProjectSerializer(obj.related_project).data
+        return None
+
 
 class NewsItemDetailSerializer(NewsItemShortSerializer):
-    related_project = RelatedProjectSerializer(read_only=True, allow_null=True)
+    related_project = serializers.SerializerMethodField()
     media = NewsMediaSerializer(many=True, read_only=True)
     related = serializers.SerializerMethodField()
 
@@ -86,6 +92,12 @@ class NewsItemDetailSerializer(NewsItemShortSerializer):
             "media",
             "related",
         )
+
+    @extend_schema_field(RelatedProjectSerializer(allow_null=True))
+    def get_related_project(self, obj):
+        if obj.related_project is not None and obj.related_project.is_published:
+            return RelatedProjectSerializer(obj.related_project).data
+        return None
 
     @extend_schema_field(NewsItemShortSerializer(many=True))
     def get_related(self, obj):

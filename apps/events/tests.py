@@ -10,6 +10,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from apps.core.models import PublishableModel
+from apps.science.models import ProjectCategory, StudentProject
 
 from .admin import ContestAdmin, EventAdmin, NewsCategoryAdmin, NewsItemAdmin, make_published
 from .models import Contest, Event, EventMedia, NewsCategory, NewsItem, NewsMedia
@@ -331,3 +332,115 @@ class EventsGalleryContestsTests(APITestCase):
         body = ics_resp.content.decode("utf-8")
         self.assertIn("BEGIN:VCALENDAR", body)
         self.assertIn("SUMMARY:Открытая лекция", body)
+
+    def test_related_project_visibility_and_delete(self):
+        project_category, _ = ProjectCategory.objects.get_or_create(
+            slug="test-web",
+            defaults={"name": "Веб-разработка"},
+        )
+        published_project = StudentProject.objects.create(
+            title="Опубликованный проект",
+            slug="published-project",
+            category=project_category,
+            year=2026,
+            short_description="Краткое описание",
+            description="Полное описание",
+            status=PublishableModel.Status.PUBLISHED,
+            published_at=self.now - timedelta(hours=1),
+        )
+        draft_project = StudentProject.objects.create(
+            title="Черновик проекта",
+            slug="draft-project",
+            category=project_category,
+            year=2026,
+            short_description="Краткое описание",
+            description="Полное описание",
+            status=PublishableModel.Status.DRAFT,
+            published_at=None,
+        )
+        future_project = StudentProject.objects.create(
+            title="Отложенный проект",
+            slug="future-project",
+            category=project_category,
+            year=2026,
+            short_description="Краткое описание",
+            description="Полное описание",
+            status=PublishableModel.Status.PUBLISHED,
+            published_at=self.now + timedelta(days=5),
+        )
+
+        news_with_published = NewsItem.objects.create(
+            title="Новость с опубликованным проектом",
+            slug="news-with-published-project",
+            category=self.cat_projects,
+            content="Текст",
+            related_project=published_project,
+            status=PublishableModel.Status.PUBLISHED,
+            published_at=self.now - timedelta(hours=1),
+        )
+        news_with_draft = NewsItem.objects.create(
+            title="Новость с черновиком проекта",
+            slug="news-with-draft-project",
+            category=self.cat_projects,
+            content="Текст",
+            related_project=draft_project,
+            status=PublishableModel.Status.PUBLISHED,
+            published_at=self.now - timedelta(hours=1),
+        )
+        news_with_future = NewsItem.objects.create(
+            title="Новость с отложенным проектом",
+            slug="news-with-future-project",
+            category=self.cat_projects,
+            content="Текст",
+            related_project=future_project,
+            status=PublishableModel.Status.PUBLISHED,
+            published_at=self.now - timedelta(hours=1),
+        )
+        news_without_project = NewsItem.objects.create(
+            title="Новость без проекта",
+            slug="news-without-project",
+            category=self.cat_news,
+            content="Текст",
+            related_project=None,
+            status=PublishableModel.Status.PUBLISHED,
+            published_at=self.now - timedelta(hours=1),
+        )
+
+        expected_project = {
+            "id": published_project.id,
+            "title": published_project.title,
+            "slug": published_project.slug,
+        }
+
+        # Проверка списка (list)
+        list_resp = self.client.get("/api/v1/events/articles/")
+        self.assertEqual(list_resp.status_code, 200)
+        by_slug = {item["slug"]: item for item in list_resp.data["results"]}
+        self.assertEqual(by_slug[news_with_published.slug]["related_project"], expected_project)
+        self.assertIsNone(by_slug[news_with_draft.slug]["related_project"])
+        self.assertIsNone(by_slug[news_with_future.slug]["related_project"])
+        self.assertIsNone(by_slug[news_without_project.slug]["related_project"])
+
+        # Проверка детальной страницы (detail)
+        detail_pub = self.client.get(f"/api/v1/events/articles/{news_with_published.slug}/")
+        self.assertEqual(detail_pub.status_code, 200)
+        self.assertEqual(detail_pub.data["related_project"], expected_project)
+
+        for item in (news_with_draft, news_with_future, news_without_project):
+            detail_resp = self.client.get(f"/api/v1/events/articles/{item.slug}/")
+            self.assertEqual(detail_resp.status_code, 200)
+            self.assertIsNone(detail_resp.data["related_project"])
+
+        # Удаление StudentProject: новость остаётся, related_project -> None
+        published_project.delete()
+        news_with_published.refresh_from_db()
+        self.assertIsNone(news_with_published.related_project)
+
+        list_after = self.client.get("/api/v1/events/articles/")
+        self.assertEqual(list_after.status_code, 200)
+        by_slug_after = {item["slug"]: item for item in list_after.data["results"]}
+        self.assertIsNone(by_slug_after[news_with_published.slug]["related_project"])
+
+        detail_after = self.client.get(f"/api/v1/events/articles/{news_with_published.slug}/")
+        self.assertEqual(detail_after.status_code, 200)
+        self.assertIsNone(detail_after.data["related_project"])
