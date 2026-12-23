@@ -13,3 +13,9 @@
     text-decoration: underline;
     text-underline-offset: 2px;
 }
+
+/* Скрываем служебные skip-ссылки AdminLTE/Jazzmin и убираем их из обхода по Tab */
+.skip-links,
+.skip-link {
+    display: none !important;
+}

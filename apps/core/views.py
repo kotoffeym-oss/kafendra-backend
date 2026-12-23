@@ -229,7 +229,7 @@ class SiteSearchView(APIView):
         responses={200: SiteSearchSerializer},
     )
     def get(self, request: Request) -> Response:
-        query = request.query_params.get("q", "").strip()
+        query = request.query_params.get("q", "").strip()[:100]
         if not query:
             payload = {
                 "query": "",

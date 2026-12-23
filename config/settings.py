@@ -33,8 +33,15 @@ USE_X_FORWARDED_HOST = True
 
 if not DEBUG:
     SESSION_COOKIE_SECURE = True
+    SESSION_COOKIE_HTTPONLY = True
     CSRF_COOKIE_SECURE = True
     SECURE_CONTENT_TYPE_NOSNIFF = True
+    SECURE_HSTS_SECONDS = 86400
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = False
+    SECURE_HSTS_PRELOAD = False
+    SECURE_REFERRER_POLICY = "same-origin"
+    SECURE_SSL_REDIRECT = os.getenv("SECURE_SSL_REDIRECT", "False").lower() in ("true", "1", "yes")
+    SECURE_REDIRECT_EXEMPT = [r"^api/health/$"]
 
 # Защита админки (нестандартный URL задается в .env / Amvera)
 ADMIN_URL = os.getenv("ADMIN_URL", "admin/")
@@ -170,6 +177,8 @@ REST_FRAMEWORK = {
         "user": "300/min",
         "feedback": "5/hour",
     },
+    # Число доверенных прокси (защита от подмены X-Forwarded-For в throttle)
+    "NUM_PROXIES": int(os.getenv("DRF_NUM_PROXIES", "1")),
     # Пагинация с ограничением max_page_size = 100
     "DEFAULT_PAGINATION_CLASS": "apps.core.pagination.StandardResultsSetPagination",
     "PAGE_SIZE": 20,
@@ -180,6 +189,9 @@ REST_FRAMEWORK = {
         "rest_framework.filters.OrderingFilter",
     ],
 }
+
+if not DEBUG:
+    REST_FRAMEWORK["DEFAULT_RENDERER_CLASSES"] = ["rest_framework.renderers.JSONRenderer"]
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "API сайта кафедры",

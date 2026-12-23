@@ -5,6 +5,7 @@ from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+from django.conf import settings
 from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission, User
@@ -299,6 +300,14 @@ class SiteAPITests(APITestCase):
         self.assertEqual(response_hidden.json()["teachers"], [])
         self.assertEqual(response_hidden.json()["news"], [])
 
+    def test_site_search_truncates_long_query_to_100_chars(self) -> None:
+        long_query = "а" * 550
+        response = self.client.get(reverse("site-search"), {"q": long_query})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        data = response.json()
+        self.assertEqual(len(data["query"]), 100)
+        self.assertEqual(data["query"], long_query[:100])
+
     def test_feedback_requires_consent(self) -> None:
         payload = {
             "name": "Абитуриент",
@@ -310,6 +319,58 @@ class SiteAPITests(APITestCase):
         response = self.client.post(reverse("site-feedback"), payload, format="json")
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(FeedbackMessage.objects.count(), 0)
+
+    def test_feedback_rejects_message_over_5000_chars(self) -> None:
+        payload = {
+            "name": "Абитуриент",
+            "email": "student@example.com",
+            "topic": "other",
+            "message": "а" * 5001,
+            "is_consent_given": True,
+        }
+        response = self.client.post(reverse("site-feedback"), payload, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("message", response.json())
+        self.assertEqual(FeedbackMessage.objects.count(), 0)
+
+    def test_feedback_throttle_ignores_spoofed_left_x_forwarded_for(self) -> None:
+        cache.clear()
+        self.assertIn("NUM_PROXIES", settings.REST_FRAMEWORK)
+        payload = {
+            "name": "Проверка",
+            "email": "check@example.com",
+            "topic": "other",
+            "message": "Тестовое обращение.",
+            "is_consent_given": True,
+        }
+        with override_settings(
+            REST_FRAMEWORK={**settings.REST_FRAMEWORK, "NUM_PROXIES": 1},
+            FEEDBACK_RECIPIENT_EMAIL="",
+        ):
+            for idx in range(5):
+                response = self.client.post(
+                    reverse("site-feedback"),
+                    payload,
+                    format="json",
+                    HTTP_X_FORWARDED_FOR=f"1.1.1.{idx + 1}, 203.0.113.10",
+                )
+                self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+            blocked = self.client.post(
+                reverse("site-feedback"),
+                payload,
+                format="json",
+                HTTP_X_FORWARDED_FOR="2.2.2.2, 203.0.113.10",
+            )
+            self.assertEqual(blocked.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
+            other_ip = self.client.post(
+                reverse("site-feedback"),
+                payload,
+                format="json",
+                HTTP_X_FORWARDED_FOR="2.2.2.2, 203.0.113.11",
+            )
+            self.assertEqual(other_ip.status_code, status.HTTP_201_CREATED)
 
     @override_settings(FEEDBACK_RECIPIENT_EMAIL="")
     def test_feedback_creates_record_and_falls_back_to_department_email(self) -> None:

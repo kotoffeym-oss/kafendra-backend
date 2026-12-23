@@ -1,5 +1,5 @@
 document.addEventListener("DOMContentLoaded", () => {
-    // 1. Исправление опечатки в заголовке Jazzmin
+    // 1. Исправление опечатки в Jazzmin и удаление служебных skip-ссылок
     const wrongLabel = "Админпанель";
     const fixedLabel = "Админ-панель";
 
@@ -8,7 +8,9 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     document
-        .querySelectorAll("h1, .breadcrumb-item, .nav-sidebar .nav-link p")
+        .querySelectorAll(
+            "h1, .breadcrumb-item, .app-sidebar .nav-link, .app-sidebar .nav-link p, .sidebar-menu .nav-link p"
+        )
         .forEach((el) => {
             if (el.textContent && el.textContent.includes(wrongLabel)) {
                 el.childNodes.forEach((node) => {
@@ -18,6 +20,42 @@ document.addEventListener("DOMContentLoaded", () => {
                 });
             }
         });
+
+    const SKIP_LINK_TEXTS = new Set([
+        "Skip to main content",
+        "Skip to navigation",
+        "Перейти к основному содержимому",
+        "Перейти к навигации",
+    ]);
+
+    function removeSkipLinks() {
+        document.querySelectorAll(".skip-links, .skip-link").forEach((el) => el.remove());
+
+        document.querySelectorAll('a[href^="#"]').forEach((link) => {
+            const text = (link.textContent || "").trim();
+            if (SKIP_LINK_TEXTS.has(text)) {
+                const wrapper = link.closest(".skip-links");
+                if (wrapper) {
+                    wrapper.remove();
+                } else {
+                    link.remove();
+                }
+            }
+        });
+    }
+
+    removeSkipLinks();
+    window.addEventListener("load", removeSkipLinks);
+
+    if (document.body && typeof MutationObserver !== "undefined") {
+        const observer = new MutationObserver(() => {
+            if (document.querySelector(".skip-links, .skip-link")) {
+                removeSkipLinks();
+            }
+        });
+        observer.observe(document.body, { childList: true, subtree: true });
+        setTimeout(() => observer.disconnect(), 5000);
+    }
 
     // 2. Автосжатие фото в браузере + контроль лимита одного файла и всего POST
     const MAX_FILE_BYTES = 5 * 1024 * 1024; // 5 МБ (как на бэкенде)
