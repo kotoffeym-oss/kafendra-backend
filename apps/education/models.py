@@ -4,7 +4,7 @@ import zipfile
 
 from django.core.exceptions import ValidationError
 from django.core.validators import FileExtensionValidator, MaxValueValidator, MinValueValidator
-from django.db import models
+from django.db import models, transaction
 from django.db.models import Max
 from django.db.models.signals import post_delete, post_save, pre_save
 from django.dispatch import receiver
@@ -387,10 +387,12 @@ def _delete_replaced_document_file(sender, instance, **kwargs) -> None:
     storage, old_name = old_info
     current_name = instance.file.name if instance.file else ""
     if old_name != current_name:
-        storage.delete(old_name)
+        transaction.on_commit(lambda: storage.delete(old_name))
 
 
 @receiver(post_delete, sender=StudentDocument)
 def _delete_document_file_on_delete(sender, instance, **kwargs) -> None:
     if instance.file and instance.file.name:
-        instance.file.storage.delete(instance.file.name)
+        storage = instance.file.storage
+        name = instance.file.name
+        transaction.on_commit(lambda: storage.delete(name))
