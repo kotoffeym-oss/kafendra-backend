@@ -370,7 +370,8 @@ class EducationApiTests(TestCase):
 
                 # Правка заголовка без замены файла не должна удалять документ.
                 doc.title = "Расписание v1 (ред.)"
-                doc.save()
+                with self.captureOnCommitCallbacks(execute=True):
+                    doc.save()
                 self.assertTrue(os.path.exists(first_path))
 
                 # Замена на файл с другим именем удаляет старый файл с диска.
@@ -380,7 +381,8 @@ class EducationApiTests(TestCase):
                     content_type="application/pdf",
                 )
                 doc.full_clean()
-                doc.save()
+                with self.captureOnCommitCallbacks(execute=True):
+                    doc.save()
                 second_path = doc.file.path
                 self.assertFalse(os.path.exists(first_path))
                 self.assertTrue(os.path.exists(second_path))
@@ -392,14 +394,16 @@ class EducationApiTests(TestCase):
                     content_type="application/pdf",
                 )
                 doc.full_clean()
-                doc.save()
+                with self.captureOnCommitCallbacks(execute=True):
+                    doc.save()
                 third_path = doc.file.path
                 self.assertNotEqual(third_path, second_path)
                 self.assertFalse(os.path.exists(second_path))
                 self.assertTrue(os.path.exists(third_path))
 
                 # Одиночное удаление записи удаляет файл.
-                doc.delete()
+                with self.captureOnCommitCallbacks(execute=True):
+                    doc.delete()
                 self.assertFalse(os.path.exists(third_path))
 
                 # Массовое удаление (как через чекбоксы в админке) тоже удаляет файлы.
@@ -426,7 +430,8 @@ class EducationApiTests(TestCase):
                 doc3.full_clean()
                 doc3.save()
                 path2, path3 = doc2.file.path, doc3.file.path
-                StudentDocument.objects.filter(pk__in=[doc2.pk, doc3.pk]).delete()
+                with self.captureOnCommitCallbacks(execute=True):
+                    StudentDocument.objects.filter(pk__in=[doc2.pk, doc3.pk]).delete()
                 self.assertFalse(os.path.exists(path2))
                 self.assertFalse(os.path.exists(path3))
 
