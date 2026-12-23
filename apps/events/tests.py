@@ -280,9 +280,23 @@ class EventsGalleryContestsTests(APITestCase):
         with self.assertRaises(ValidationError):
             NewsMedia(news_item=news).clean()
 
-        # Запрещённая javascript:-ссылка
-        with self.assertRaises(ValidationError):
-            NewsMedia(news_item=news, video_url="javascript:alert(1)").clean()
+            # Запрещённые схемы ссылок (разрешены только http/https)
+            expected_error = {
+                "video_url": ["Ссылка на видео должна начинаться с http:// или https://."]
+            }
+            for bad_url in (
+                "javascript:alert(1)",
+                "JAVASCRIPT:alert(1)",
+                " javascript:alert(1)",
+                "ftp://example.com/video.mp4",
+            ):
+                with self.subTest(bad_url=bad_url):
+                    with self.assertRaises(ValidationError) as ctx:
+                        NewsMedia(news_item=news, video_url=bad_url).clean()
+                    self.assertEqual(ctx.exception.message_dict, expected_error)
+
+            # Валидная http-ссылка также проходит проверку
+            NewsMedia(news_item=news, video_url="http://rutube.ru/video/123/").clean()
 
         # Валидная ссылка проходит проверку
         valid_media = NewsMedia(
@@ -312,6 +326,22 @@ class EventsGalleryContestsTests(APITestCase):
             status=PublishableModel.Status.PUBLISHED,
             published_at=self.now - timedelta(hours=1),
         )
+
+        # Запрещённые схемы ссылок для EventMedia
+        expected_error = {
+            "video_url": ["Ссылка на видео должна начинаться с http:// или https://."]
+        }
+        for bad_url in (
+            "javascript:alert(1)",
+            "JAVASCRIPT:alert(1)",
+            " javascript:alert(1)",
+            "ftp://example.com/video.mp4",
+        ):
+            with self.subTest(bad_url=bad_url):
+                with self.assertRaises(ValidationError) as ctx:
+                    EventMedia(event=event, video_url=bad_url).clean()
+                self.assertEqual(ctx.exception.message_dict, expected_error)
+
         EventMedia.objects.create(
             event=event,
             video_url="https://vk.com/video-1_2",

@@ -1,3 +1,5 @@
+from urllib.parse import urlsplit
+
 from django.core.exceptions import ValidationError
 from django.db import models
 
@@ -124,8 +126,13 @@ class NewsMedia(models.Model):
         super().clean()
         if not self.image and not self.video_url:
             raise ValidationError("Укажите фотографию или ссылку на видео.")
-        if self.video_url and self.video_url.strip().lower().startswith("javascript:"):
-            raise ValidationError({"video_url": "Недопустимая ссылка на видео."})
+        if self.video_url and urlsplit(self.video_url.strip()).scheme.lower() not in (
+            "http",
+            "https",
+        ):
+            raise ValidationError(
+                {"video_url": ("Ссылка на видео должна начинаться с http:// или https://.")}
+            )
 
     def __str__(self):
         return self.caption or f"Медиа #{self.pk}"
@@ -162,8 +169,13 @@ class EventMedia(models.Model):
         super().clean()
         if not self.image and not self.video_url:
             raise ValidationError("Укажите фотографию или ссылку на видео.")
-        if self.video_url and self.video_url.strip().lower().startswith("javascript:"):
-            raise ValidationError({"video_url": "Недопустимая ссылка на видео."})
+        if self.video_url and urlsplit(self.video_url.strip()).scheme.lower() not in (
+            "http",
+            "https",
+        ):
+            raise ValidationError(
+                {"video_url": ("Ссылка на видео должна начинаться с http:// или https://.")}
+            )
 
     def __str__(self):
         return self.caption or f"Медиа #{self.pk}"
