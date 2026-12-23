@@ -203,6 +203,7 @@ class SiteSearchSerializer(serializers.Serializer):
 
 class FeedbackMessageCreateSerializer(serializers.ModelSerializer):
     is_consent_given = serializers.BooleanField(required=True)
+    message = serializers.CharField(max_length=5000, trim_whitespace=True)
 
     class Meta:
         model = FeedbackMessage
