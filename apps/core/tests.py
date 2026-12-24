@@ -1,3 +1,4 @@
+import html
 import io
 import sys
 import tempfile
@@ -604,3 +605,16 @@ class CoreMediaTests(TestCase):
 
         unsafe_obj = SimpleNamespace(logo=SimpleNamespace(name="x.webp", url="javascript:alert(1)"))
         self.assertEqual(DummyThumbAdmin().image_thumb(unsafe_obj), "—")
+
+        with override_settings(FRONTEND_URL="https://vstu-ise.github.io/demo-repository/"):
+
+            class EventPreviewAdmin(DraftPreviewAdminMixin):
+                preview_url_path = "/pages/article.html?id=event-{slug}"
+
+            event_obj = SimpleNamespace(pk=2, slug="open-day", preview_token="tok-42")
+            event_link = html.unescape(EventPreviewAdmin().preview_link(event_obj))
+            self.assertIn(
+                "https://vstu-ise.github.io/demo-repository/pages/article.html"
+                "?id=event-open-day&preview_token=tok-42",
+                event_link,
+            )

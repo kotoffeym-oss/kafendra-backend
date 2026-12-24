@@ -41,8 +41,7 @@ class EventMediaInline(admin.TabularInline):
 @admin.register(NewsItem)
 class NewsItemAdmin(MediaAndPreviewAdminMixin, admin.ModelAdmin):
     image_field_name = "cover"
-    preview_url_path = "/news/{slug}"
-
+    preview_url_path = "/pages/article.html?id={slug}"
     list_display = (
         "title",
         "image_thumb",
@@ -79,8 +78,7 @@ class NewsItemAdmin(MediaAndPreviewAdminMixin, admin.ModelAdmin):
 @admin.register(Contest)
 class ContestAdmin(MediaAndPreviewAdminMixin, admin.ModelAdmin):
     image_field_name = "cover"
-    preview_url_path = "/news/{slug}"
-
+    preview_url_path = "/pages/article.html?id={slug}"
     list_display = ("title", "image_thumb", "status", "is_featured", "published_at")
     list_filter = ("status", "is_featured")
     search_fields = ("title", "excerpt", "content")
@@ -107,8 +105,7 @@ class ContestAdmin(MediaAndPreviewAdminMixin, admin.ModelAdmin):
 @admin.register(Event)
 class EventAdmin(MediaAndPreviewAdminMixin, admin.ModelAdmin):
     image_field_name = "cover"
-    preview_url_path = "/events/{slug}"
-
+    preview_url_path = "/pages/article.html?id=event-{slug}"
     list_display = ("title", "image_thumb", "status", "starts_at", "location")
     list_filter = ("status",)
     search_fields = ("title", "description", "location")

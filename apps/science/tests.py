@@ -1,3 +1,4 @@
+import html
 import io
 import tempfile
 import uuid
@@ -559,9 +560,10 @@ class ScienceMediaTests(TestCase):
 
             link = admin_instance.preview_link(project)
             expected_url = (
-                f"https://example.com/projects/{project.slug}?preview_token={project.preview_token}"
+                f"https://example.com/pages/project.html"
+                f"?id={project.slug}&preview_token={project.preview_token}"
             )
-            self.assertIn(expected_url, link)
+            self.assertIn(expected_url, html.unescape(link))
             self.assertIn('rel="noopener noreferrer"', link)
 
             with override_settings(FRONTEND_URL=""):
