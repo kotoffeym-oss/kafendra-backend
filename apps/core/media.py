@@ -2,7 +2,7 @@ import io
 import logging
 import uuid
 from pathlib import Path
-from urllib.parse import quote, urlsplit
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
 from django.conf import settings
 from django.contrib import admin
@@ -261,8 +261,8 @@ class DraftPreviewAdminMixin:
     @admin.display(description="Предпросмотр на сайте")
     def preview_link(self, obj) -> str:
         base_url = (getattr(settings, "FRONTEND_URL", "") or "").strip().rstrip("/")
-        parsed = urlsplit(base_url)
-        if not base_url or parsed.scheme not in ("http", "https") or not parsed.netloc:
+        parsed_base = urlsplit(base_url)
+        if not base_url or parsed_base.scheme not in ("http", "https") or not parsed_base.netloc:
             return "—"
 
         slug = getattr(obj, "slug", "") or ""
@@ -277,10 +277,18 @@ class DraftPreviewAdminMixin:
             path = self.preview_url_path.format(slug=encoded_slug)
         else:
             path = f"{self.preview_url_path.rstrip('/')}/{encoded_slug}"
-        if not path.startswith("/"):
-            path = f"/{path}"
 
-        full_url = f"{base_url}{path}?preview_token={quote(str(token), safe='')}"
+        # Сохраняем подпуть GitHub Pages (/demo-repository) и корректно склеиваем query-параметры
+        raw_url = f"{base_url}/{path.lstrip('/')}"
+        parts = urlsplit(raw_url)
+        query_params = [
+            (key, value)
+            for key, value in parse_qsl(parts.query, keep_blank_values=True)
+            if key != "preview_token"
+        ]
+        query_params.append(("preview_token", str(token)))
+        full_url = urlunsplit(parts._replace(query=urlencode(query_params)))
+
         return format_html(
             '<a href="{}" target="_blank" rel="noopener noreferrer">Открыть предпросмотр</a>',
             full_url,

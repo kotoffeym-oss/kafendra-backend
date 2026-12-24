@@ -21,7 +21,7 @@ class ProjectMemberInline(admin.TabularInline):
 @admin.register(StudentProject)
 class StudentProjectAdmin(MediaAndPreviewAdminMixin, admin.ModelAdmin):
     image_field_name = "cover"
-    preview_url_path = "/projects/{slug}"
+    preview_url_path = "/pages/project.html?id={slug}"
     list_display = (
         "image_thumb",
         "title",
